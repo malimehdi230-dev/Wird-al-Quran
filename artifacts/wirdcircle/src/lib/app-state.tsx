@@ -130,6 +130,8 @@ interface AppState {
   setActivePageNumber: (n: number) => void;
   goalSheetOpen: boolean;
   setGoalSheetOpen: (open: boolean) => void;
+  milestonesVaultOpen: boolean;
+  setMilestonesVaultOpen: (open: boolean) => void;
   // Hijri Calendar & Wird Log
   calendarSheetOpen: boolean;
   setCalendarSheetOpen: (open: boolean) => void;
@@ -199,6 +201,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [activeRukuNumber, setActiveRukuNumber] = useState<number>(1);
   const [activePageNumber, setActivePageNumber] = useState<number>(1);
   const [goalSheetOpen, setGoalSheetOpen] = useState<boolean>(false);
+  const [milestonesVaultOpen, setMilestonesVaultOpen] =
+    useState<boolean>(false);
   const [calendarSheetOpen, setCalendarSheetOpen] = useState<boolean>(false);
   const [detectedRegion, setDetectedRegion] = useState<DetectedRegion>(() =>
     inferRegionFromTimezone(),
@@ -524,6 +528,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         setActivePageNumber,
         goalSheetOpen,
         setGoalSheetOpen,
+        milestonesVaultOpen,
+        setMilestonesVaultOpen,
         calendarSheetOpen,
         setCalendarSheetOpen,
         moonOffset,

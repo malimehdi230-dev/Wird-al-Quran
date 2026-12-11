@@ -184,7 +184,7 @@ export function KhushuQuiz({
 
   if (questions.length === 0) {
     return (
-      <section className="rounded-xl border border-border bg-card p-6 text-center sm:p-8">
+      <section className="rounded-xl border border-border bg-card p-4 text-center sm:p-6">
         <p className="text-sm text-muted-foreground">
           No quiz words available for this Surah yet.
         </p>
@@ -202,13 +202,13 @@ export function KhushuQuiz({
     const gained = Math.max(0, surahMasteryPercent - startingPercent);
     return (
       <section
-        className="rise rounded-xl border border-border bg-card p-6 sm:p-8"
+        className="rise rounded-xl border border-border bg-card p-4 sm:p-6"
         data-testid="card-quiz-summary"
       >
         <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
           Khushu Drill Complete · {surahName}
         </p>
-        <h2 className="font-display mt-2 text-3xl sm:text-4xl">
+        <h2 className="font-display mt-2 text-2xl sm:text-3xl">
           {correctCount} of {questions.length} words recalled with presence.
         </h2>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
@@ -257,7 +257,7 @@ export function KhushuQuiz({
 
   return (
     <section
-      className="rise rounded-xl border border-border bg-card p-6 sm:p-8"
+      className="rise rounded-xl border border-border bg-card p-4 sm:p-6"
       data-testid="section-khushu-quiz"
     >
       <div className="flex items-center justify-between gap-3">

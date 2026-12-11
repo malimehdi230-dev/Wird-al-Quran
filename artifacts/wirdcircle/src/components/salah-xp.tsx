@@ -61,7 +61,7 @@ export function SalahXP() {
     <div className="rise space-y-6" data-testid="screen-salah">
       {/* Live Salah Understanding % Bar Anchored at Top */}
       <section
-        className="rounded-2xl border border-black/8 bg-card p-5 dark:border-white/10 sm:p-6"
+        className="rounded-2xl border border-black/8 bg-card p-4 dark:border-white/10 sm:p-6"
         data-testid="section-salah-meter"
       >
         <div className="flex items-start justify-between gap-4">
@@ -70,19 +70,19 @@ export function SalahXP() {
               Salah Understanding
             </p>
             <h2
-              className="font-display mt-1.5 text-2xl sm:text-3xl"
+              className="font-display mt-1.5 text-xl sm:text-2xl"
               data-testid="text-salah-headline"
             >
               You understand {activeSurahPercent}% of Surah{" "}
               {activeDeckMeta.nameSimple} in Salah.
             </h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              {totalSalahMastered} of {TOTAL_PRAYER_DECK_WORDS} words mastered across 5 prayer Surahs
+              {totalSalahMastered} of {TOTAL_PRAYER_DECK_WORDS} words mastered across {PRAYER_DECK.length} prayer Surahs
             </p>
           </div>
           <div className="shrink-0 text-right">
             <p
-              className="font-display text-3xl leading-none text-primary sm:text-4xl"
+              className="font-display text-2xl leading-none text-primary sm:text-3xl"
               data-testid="text-salah-overall-percent"
             >
               {overallSalahPercent}%

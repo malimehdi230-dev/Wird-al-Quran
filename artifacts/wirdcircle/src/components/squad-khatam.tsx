@@ -88,7 +88,7 @@ function KhatamRing({ percent }: { percent: number }) {
         height={size}
         viewBox={`0 0 ${size} ${size}`}
         className="-rotate-90"
-        aria-label={`Squad Khatam ${Math.round(clamped)} percent complete`}
+        aria-label={`Khatam Circle ${Math.round(clamped)} percent complete`}
       >
         <circle
           cx={size / 2}
@@ -314,13 +314,13 @@ export function SquadKhatam({
         data-testid="section-squad-empty"
       >
         <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
-          Co-op Squad Khatam
+          Khatam Circle · 2–30 Members
         </p>
         <h2 className="font-display mt-2 text-3xl">
           Read alone, or finish a Khatam together.
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          Form a quiet 4-friend circle with a shareable code. If a friend has a heavy day, anyone can cover their Ruku to keep the streak alive.
+          Create a private group for friends or family, share a join code, and track a shared Quran goal. Cover a member's Ruku when their day gets busy.
         </p>
 
         {formMode === "idle" ? (
@@ -334,7 +334,7 @@ export function SquadKhatam({
               className="ease-quiet inline-flex items-center gap-2 rounded-full border border-primary bg-primary px-4 py-2 text-sm text-primary-foreground hover:opacity-90"
             >
               <UserPlus className="h-4 w-4" strokeWidth={1.5} />
-              Create 4-friend circle
+              Create a Khatam Circle
             </button>
             <button
               onClick={() => {
@@ -445,10 +445,10 @@ export function SquadKhatam({
           <KhatamRing percent={activeSquad.khatamPercent} />
           <div>
             <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
-              Squad Khatam · {activeSquad.name}
+              Khatam Circle · {activeSquad.name}
             </p>
             <h2 className="font-display mt-1 text-2xl sm:text-3xl" data-testid="text-khatam-heading">
-              Squad Khatam: {Math.round(activeSquad.khatamPercent)}% Complete
+              Khatam Circle: {Math.round(activeSquad.khatamPercent)}% Complete
             </h2>
             <p className="mt-1 text-xs text-muted-foreground">
               {activeSquad.completedRukus} of {activeSquad.totalRukus} Rukus read together
@@ -459,7 +459,7 @@ export function SquadKhatam({
         <div className="flex flex-wrap items-center gap-3 sm:flex-col sm:items-end">
           <div className="text-left sm:text-right">
             <p className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
-              {paused ? "Streak frozen" : "Squad streak"}
+              {paused ? "Streak frozen" : "Circle streak"}
             </p>
             <p className="font-display text-2xl leading-tight" data-testid="text-streak">
               {activeSquad.streakDays} days

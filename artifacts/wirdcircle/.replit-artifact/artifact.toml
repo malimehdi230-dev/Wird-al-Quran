@@ -1,6 +1,6 @@
 kind = "web"
 previewPath = "/"
-title = "WirdCircle"
+title = "Wird al-Quran"
 description = "A refined, mobile-first Quran habit and Salah comprehension web app for Gen Z Muslims, featuring calm editorial typography, live Quran Foundation API integration (Uthmani script, word-by-word meanings, translations, and audio), Daily Wird & Squad, and SalahXP."
 version = "1.0.0"
 id = "artifacts/wirdcircle"

@@ -31,7 +31,7 @@ export function VerseCard({
     <article
       data-testid={`card-verse-${verse.verseKey}`}
       className={cn(
-        "ease-quiet rise rounded-xl border bg-card p-6 sm:p-8",
+        "ease-quiet rise rounded-xl border bg-card p-4 sm:p-6",
         isPlaying ? "border-primary/40" : "border-border",
       )}
     >

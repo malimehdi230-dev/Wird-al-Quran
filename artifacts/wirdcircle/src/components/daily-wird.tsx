@@ -187,7 +187,7 @@ export function DailyWird() {
     <div className="space-y-8">
       {/* 1. Flexible Daily Wird Selector + Discreet Travel Pause */}
       <section
-        className="rounded-xl border border-border bg-card p-5 sm:p-6"
+        className="rounded-xl border border-border bg-card p-4 sm:p-6"
         data-testid="section-wird-selector"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -252,7 +252,7 @@ export function DailyWird() {
         )}
       </section>
 
-      {/* 2. Co-Op Squad Khatam Module */}
+      {/* 2. Khatam Circle Module */}
       <SquadKhatam
         paused={paused}
         onCoverActivated={handleCoverActivated}
@@ -286,7 +286,7 @@ export function DailyWird() {
                     : "Surah"}
                 </p>
                 <h1
-                  className="font-display mt-1 text-4xl sm:text-5xl"
+                  className="font-display mt-1 text-2xl sm:text-3xl"
                   data-testid="text-surah-name"
                 >
                   {meta?.nameSimple ?? "Al-Fatihah"}
@@ -300,7 +300,7 @@ export function DailyWird() {
                 <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
                   Daily Commitment · 2 Rukus
                 </p>
-                <h1 className="font-display mt-1 text-4xl sm:text-5xl">
+                <h1 className="font-display mt-1 text-2xl sm:text-3xl">
                   Ruku {rukuNumber}
                 </h1>
                 <p className="text-sm text-muted-foreground">
@@ -312,7 +312,7 @@ export function DailyWird() {
                 <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
                   Daily Commitment · 3 Pages
                 </p>
-                <h1 className="font-display mt-1 text-4xl sm:text-5xl">
+                <h1 className="font-display mt-1 text-2xl sm:text-3xl">
                   Page {pageNumber}
                 </h1>
                 <p className="text-sm text-muted-foreground">
@@ -326,7 +326,7 @@ export function DailyWird() {
             <span
               dir="rtl"
               translate="no"
-              className="font-quran text-4xl text-primary"
+              className="font-quran text-3xl text-primary"
             >
               {meta.nameArabic}
             </span>

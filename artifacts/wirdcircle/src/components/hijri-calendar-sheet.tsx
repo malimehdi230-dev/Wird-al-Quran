@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import { createPortal } from "react-dom";
 import { Calendar, Moon, Sparkles, X } from "lucide-react";
 import { useAppState } from "@/lib/app-state";
 import {
@@ -36,13 +37,27 @@ export function HijriCalendarSheet() {
     [moonOffset],
   );
 
-  if (!calendarSheetOpen) return null;
+  useEffect(() => {
+    if (!calendarSheetOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setCalendarSheetOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [calendarSheetOpen, setCalendarSheetOpen]);
+
+  if (!calendarSheetOpen || typeof document === "undefined") return null;
 
   const completedInMonth = monthData.days.filter(
     (d) => activeWirdLog[d.isoKey] === "completed",
   ).length;
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 sm:items-center sm:p-4"
       role="dialog"
@@ -52,7 +67,7 @@ export function HijriCalendarSheet() {
       onClick={() => setCalendarSheetOpen(false)}
     >
       <div
-        className="rise max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-black/8 bg-card p-5 dark:border-white/10 sm:rounded-2xl sm:p-6"
+        className="rise max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-black/8 bg-card p-4 dark:border-white/10 sm:rounded-2xl sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -237,6 +252,7 @@ export function HijriCalendarSheet() {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

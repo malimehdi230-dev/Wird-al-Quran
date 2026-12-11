@@ -1,9 +1,12 @@
+import { useState } from "react";
 import {
   ArrowRight,
   Check,
   ChevronRight,
   Flame,
   PauseCircle,
+  Share2,
+  Lock,
   Users,
 } from "lucide-react";
 import {
@@ -12,7 +15,11 @@ import {
   getGetSquadQueryKey,
 } from "@workspace/api-client-react";
 import { useAppState } from "@/lib/app-state";
+import { StoryCardModal } from "@/components/story-card-modal";
 import { cn } from "@/lib/utils";
+import { MILESTONE_META, useMilestones } from "@/lib/milestones";
+import { TOTAL_PRAYER_DECK_WORDS } from "@/lib/salah-deck";
+import { getAdjustedToday } from "@/lib/hijri-calendar";
 
 function MiniRing({ percent }: { percent: number }) {
   const size = 48;
@@ -65,6 +72,8 @@ export function HomeScreen() {
     commitment,
     paused,
     wirdCompletedToday,
+    activeWirdLog,
+    moonOffset,
     activeChapterId,
     activeRukuNumber,
     activePageNumber,
@@ -74,7 +83,12 @@ export function HomeScreen() {
     demoSquad,
     squadCode,
     overallSalahPercent,
+    totalSalahMastered,
+    setMilestonesVaultOpen,
   } = useAppState();
+  const milestones = useMilestones();
+
+  const [shareOpen, setShareOpen] = useState(false);
 
   const chaptersQ = useListQuranChapters();
   const liveSquadQ = useGetSquad(squadCode, {
@@ -97,8 +111,12 @@ export function HomeScreen() {
         ? `2 Rukus · Ruku ${activeRukuNumber}`
         : `3 Pages · Page ${activePageNumber}`;
 
-  const progressPercent = wirdCompletedToday ? 100 : demo ? 72 : 14;
-  const streakDays = activeSquad?.streakDays ?? (demo ? 6 : 1);
+  const today = getAdjustedToday(moonOffset);
+  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const isWirdCompletedToday =
+    wirdCompletedToday || activeWirdLog[todayKey] === "completed";
+  const progressPercent = isWirdCompletedToday ? 100 : demo ? 72 : 0;
+  const streakDays = milestones.currentStreak;
   const pendingFriend = activeSquad?.members.find(
     (m) => m.status === "pending",
   );
@@ -112,7 +130,7 @@ export function HomeScreen() {
     <div className="rise space-y-5 pt-3" data-testid="screen-home">
       {/* HERO CARD: Deep Pine Emerald with subtle 5% geometric line pattern */}
       <section
-        className="relative overflow-hidden rounded-2xl border border-black/8 bg-[#0E3F32] p-6 text-[#F9F7F2] dark:border-white/10 sm:p-8"
+        className="relative overflow-hidden rounded-2xl border border-black/8 bg-[#0E3F32] p-4 text-[#F9F7F2] dark:border-white/10 sm:p-6"
         data-testid="card-home-hero"
       >
         {/* Subtle 5% opacity geometric line pattern */}
@@ -158,8 +176,8 @@ export function HomeScreen() {
           </p>
 
           <div className="mt-1.5 flex items-baseline justify-between gap-4">
-            <h1 className="font-display text-3xl leading-tight text-[#F9F7F2] sm:text-4xl">
-              {wirdCompletedToday
+            <h1 className="font-display text-2xl leading-tight text-[#F9F7F2] sm:text-3xl">
+              {isWirdCompletedToday
                 ? "Today's reading is complete."
                 : "Return to your quiet portion."}
             </h1>
@@ -180,7 +198,7 @@ export function HomeScreen() {
               <span>
                 {paused
                   ? "Travel pause active · Streak preserved"
-                  : wirdCompletedToday
+                  : isWirdCompletedToday
                     ? "Completed today"
                     : demo
                       ? "5 of 7 verses read"
@@ -198,16 +216,27 @@ export function HomeScreen() {
             </div>
           </div>
 
-          {/* Tactile Ivory CTA -> Opens Read Screen */}
-          <div className="mt-6 flex items-center justify-between gap-3">
+          {/* Tactile Ivory CTA -> Opens Read Screen + Share Habit Button */}
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
               onClick={() => setActiveTab("read")}
               data-testid="button-home-continue-reading"
               className="ease-quiet inline-flex items-center gap-2 rounded-full bg-[#F9F7F2] px-5 py-2.5 text-sm font-medium text-[#0E3F32] hover:bg-white"
             >
-              {wirdCompletedToday ? "Revisit Passage" : "Continue Reading"}
+                {isWirdCompletedToday ? "Revisit Passage" : "Continue Reading"}
               <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShareOpen(true)}
+              data-testid="button-home-share-habit"
+              aria-label="Share daily habit card"
+              className="ease-quiet inline-flex items-center gap-1.5 rounded-full border border-[#F9F7F2]/20 bg-[#F9F7F2]/10 px-3.5 py-2 text-xs font-medium text-[#F9F7F2] hover:bg-[#F9F7F2]/18"
+            >
+              <Share2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+              Share Habit
             </button>
           </div>
         </div>
@@ -241,13 +270,17 @@ export function HomeScreen() {
 
           <div className="mt-3">
             <p
-              className="font-display text-3xl leading-none text-foreground"
+              className="font-display text-2xl leading-none text-foreground"
               data-testid="text-home-streak"
             >
               {streakDays} {streakDays === 1 ? "day" : "days"}
             </p>
             <p className="mt-1.5 text-xs text-muted-foreground">
-              {paused ? "Frozen · Travel pause" : goalLabel}
+              {paused
+                ? "Excused pause active — streak safe"
+                : streakDays >= 1
+                  ? "Daily rhythm active"
+                  : "Complete today's wird to begin"}
             </p>
           </div>
         </div>
@@ -272,16 +305,79 @@ export function HomeScreen() {
           <div className="mt-2.5 flex items-center gap-3">
             <MiniRing percent={overallSalahPercent} />
             <p className="text-xs leading-snug text-muted-foreground">
-              <span className="font-medium text-foreground">
-                {overallSalahPercent}%
-              </span>{" "}
-              of Salah understood
+              <span className="block font-medium text-foreground">
+                {totalSalahMastered} of {TOTAL_PRAYER_DECK_WORDS} words
+              </span>
+              <span className="mt-1 block">
+                Understand the core words you recite in daily prayer
+              </span>
             </p>
           </div>
         </button>
       </section>
 
-      {/* SQUAD PULSE STRIP -> taps straight into Squad */}
+      {/* WIRD MILESTONES -> opens the 5-tier prestige vault */}
+      <button
+        type="button"
+        onClick={() => setMilestonesVaultOpen(true)}
+        data-testid="card-home-milestones"
+        className="ease-quiet flex w-full items-center justify-between gap-3 rounded-2xl border border-black/8 bg-card p-4 text-left hover:border-primary/40 dark:border-white/10 sm:p-5"
+      >
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
+            Wird Milestones · {milestones.unlockedCount} of 5
+          </p>
+          <div className="mt-3 grid w-full grid-cols-5 gap-2">
+            {milestones.statuses.map((st) => {
+              const meta = MILESTONE_META[st.tier];
+              const label: Record<typeof st.tier, string> = {
+                daily: "Daily",
+                weekly: "7-Day",
+                monthly: "30-Day",
+                juz: "Para",
+                khatam: "Khatam",
+              };
+              return (
+                <span key={st.tier} className="flex min-w-0 flex-col items-center gap-1.5">
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "flex h-8 w-full items-center justify-center rounded-md border text-[10px] font-medium",
+                      st.unlocked
+                        ? "border-[#C6923A]/60"
+                        : "border-black/10 bg-muted text-muted-foreground dark:border-white/10",
+                    )}
+                    style={
+                      st.unlocked
+                        ? {
+                            backgroundColor: meta.bg,
+                            color: st.tier === "daily" ? "#0E3F32" : "#E5C158",
+                          }
+                        : undefined
+                    }
+                  >
+                    {st.unlocked ? meta.rank : <Lock className="h-2.5 w-2.5" strokeWidth={2} />}
+                  </span>
+                  <span className="text-[10px] leading-tight text-muted-foreground">
+                    {label[st.tier]}
+                  </span>
+                </span>
+              );
+            })}
+          </div>
+          <p className="mt-2.5 text-xs leading-snug text-muted-foreground">
+            {milestones.unlockedCount === 0
+              ? "Complete today's wird to unlock your first shareable card"
+              : `${milestones.unlockedCount}/5 milestone cards unlocked — tap to view vault`}
+          </p>
+        </div>
+        <ChevronRight
+          className="h-4 w-4 shrink-0 text-muted-foreground"
+          strokeWidth={1.5}
+        />
+      </button>
+
+      {/* KHATAM CIRCLE PULSE STRIP */}
       <button
         type="button"
         onClick={() => setActiveTab("squad")}
@@ -293,8 +389,8 @@ export function HomeScreen() {
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <p className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
-                  {activeSquad.name} · {Math.round(activeSquad.khatamPercent)}%
-                  Khatam
+                  {activeSquad.name} · {activeSquad.members.length} members ·{" "}
+                  {Math.round(activeSquad.khatamPercent)}% of Khatam completed
                 </p>
               </div>
 
@@ -361,7 +457,7 @@ export function HomeScreen() {
                   Khatam Circle
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Create or join a Khatam Circle (2–30 members) with a share code
+                  Read Quran together with friends or family — split goals, track shared progress, and cover each other on busy days.
                 </p>
               </div>
             </div>
@@ -372,6 +468,12 @@ export function HomeScreen() {
           </>
         )}
       </button>
+
+      <StoryCardModal
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        payload={{ kind: "habit" }}
+      />
     </div>
   );
 }

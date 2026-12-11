@@ -15,6 +15,7 @@ import { SquadScreen } from "@/components/squad-screen";
 import { SalahXP } from "@/components/salah-xp";
 import { GoalSheet } from "@/components/goal-sheet";
 import { HijriCalendarSheet } from "@/components/hijri-calendar-sheet";
+import { MilestoneCenter } from "@/components/milestone-center";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS: Array<{
@@ -25,7 +26,7 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: "home", label: "Home", screenTitle: "Today", icon: HomeIcon },
   { id: "read", label: "Read", screenTitle: "Read", icon: BookOpen },
-  { id: "squad", label: "Squad", screenTitle: "Squad Khatam", icon: Users },
+  { id: "squad", label: "Circle", screenTitle: "Circle", icon: Users },
   { id: "salah", label: "SalahXP", screenTitle: "SalahXP", icon: Sparkles },
 ];
 
@@ -48,9 +49,9 @@ export default function Home() {
 
   return (
     <div className="min-h-[100dvh] bg-background text-foreground md:flex">
-      {/* DESKTOP FIXED LEFT SIDEBAR (240px wide, >= 768px) */}
+      {/* DESKTOP FIXED LEFT SIDEBAR (224px wide, >= 768px) */}
       <aside
-        className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-[240px] md:flex-col md:justify-between md:border-r md:border-black/8 md:bg-card/80 md:px-4 md:py-6 dark:md:border-white/10"
+        className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-56 md:flex-col md:justify-between md:border-r md:border-black/8 md:bg-card/80 md:px-4 md:py-6 dark:md:border-white/10"
         data-testid="sidebar-desktop"
       >
         <div>
@@ -139,7 +140,7 @@ export default function Home() {
       </aside>
 
       {/* MAIN CONTENT SHELL */}
-      <div className="flex min-h-[100dvh] flex-1 flex-col md:pl-[240px]">
+      <div className="flex min-h-[100dvh] flex-1 flex-col md:pl-56">
         {/* ULTRA-SLIM TOP APP BAR (56px = h-14) */}
         <header
           className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-black/8 bg-[#FAF8F5]/90 px-4 backdrop-blur-md dark:border-white/10 dark:bg-[#0E1110]/90 sm:px-6"
@@ -209,7 +210,7 @@ export default function Home() {
         </header>
 
         {/* ACTIVE SCREEN */}
-        <main className="mx-auto w-full max-w-2xl flex-1 px-4 pt-6 pb-24 sm:px-6 md:pt-8 md:pb-12">
+        <main className="mx-auto w-full max-w-xl flex-1 px-4 py-4 pb-24 md:px-6 md:py-6 md:pb-6">
           <div key={activeTab} className="rise">
             {activeTab === "home" && <HomeScreen />}
             {activeTab === "read" && <ReadScreen />}
@@ -250,6 +251,7 @@ export default function Home() {
       {/* CLEAN GOAL & TRAVEL PAUSE SHEET + ISLAMIC CALENDAR SHEET */}
       <GoalSheet />
       <HijriCalendarSheet />
+      <MilestoneCenter />
     </div>
   );
 }

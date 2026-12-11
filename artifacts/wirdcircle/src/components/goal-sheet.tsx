@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { Moon, PauseCircle, Sun, X } from "lucide-react";
 import { useAppState, type Commitment } from "@/lib/app-state";
 import { cn } from "@/lib/utils";
@@ -26,9 +28,23 @@ export function GoalSheet() {
     toggleDemo,
   } = useAppState();
 
-  if (!goalSheetOpen) return null;
+  useEffect(() => {
+    if (!goalSheetOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setGoalSheetOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [goalSheetOpen, setGoalSheetOpen]);
 
-  return (
+  if (!goalSheetOpen || typeof document === "undefined") return null;
+
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 sm:items-center sm:p-4"
       role="dialog"
@@ -38,7 +54,7 @@ export function GoalSheet() {
       onClick={() => setGoalSheetOpen(false)}
     >
       <div
-        className="rise w-full max-w-md rounded-t-2xl border border-black/8 bg-card p-6 dark:border-white/10 sm:rounded-2xl"
+        className="rise max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-black/8 bg-card p-4 dark:border-white/10 sm:rounded-2xl sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-black/8 pb-4 dark:border-white/10">
@@ -169,6 +185,7 @@ export function GoalSheet() {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Check,
   Copy,
   HandHelping,
   PauseCircle,
   Plus,
+  Share2,
   UserPlus,
   X,
 } from "lucide-react";
@@ -18,6 +20,7 @@ import {
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAppState } from "@/lib/app-state";
+import { StoryCardModal } from "@/components/story-card-modal";
 import { cn } from "@/lib/utils";
 
 function CenterpieceKhatamRing({ percent }: { percent: number }) {
@@ -35,7 +38,7 @@ function CenterpieceKhatamRing({ percent }: { percent: number }) {
         height={size}
         viewBox={`0 0 ${size} ${size}`}
         className="-rotate-90"
-        aria-label={`Squad Khatam ${Math.round(clamped)} percent complete`}
+          aria-label={`Khatam Circle ${Math.round(clamped)} percent complete`}
       >
         <circle
           cx={size / 2}
@@ -61,7 +64,7 @@ function CenterpieceKhatamRing({ percent }: { percent: number }) {
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
         <span
-          className="font-display text-4xl leading-none text-foreground"
+            className="font-display text-3xl leading-none text-foreground"
           data-testid="text-khatam-percent"
         >
           {Math.round(clamped)}%
@@ -99,6 +102,21 @@ export function SquadScreen() {
   const [addingMember, setAddingMember] = useState(false);
   const [newMemberName, setNewMemberName] = useState("");
   const [addMemberError, setAddMemberError] = useState<string | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDrawerOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [drawerOpen]);
 
   const liveSquadQ = useGetSquad(squadCode, {
     query: {
@@ -225,7 +243,7 @@ export function SquadScreen() {
   const renderCreateJoinCard = (isModal = false) => (
     <div
       className={cn(
-        "rounded-2xl border border-black/8 bg-card p-6 dark:border-white/10",
+        "rounded-2xl border border-black/8 bg-card p-4 dark:border-white/10 sm:p-6",
         isModal && "w-full max-w-md",
       )}
     >
@@ -351,13 +369,13 @@ export function SquadScreen() {
       <div className="rise space-y-5" data-testid="screen-squad-empty">
         <div className="px-1">
           <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
-            Quiet Accountability
+            Khatam Circle · 2–30 Members
           </p>
-          <h1 className="font-display mt-1 text-3xl sm:text-4xl">
+          <h1 className="font-display mt-1 text-2xl sm:text-3xl">
             Finish a Khatam together.
           </h1>
-          <p className="mt-1.5 text-sm text-muted-foreground">
-            Duo, family, or a 30-person 1-Juz-each Ramadan circle — one shared ring, zero noise, and 1-tap Ruku cover on a heavy day.
+          <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-muted-foreground">
+            Create a private group for friends or family, share a join code, and track your collective Quran goal. Step in to cover a member's Ruku when their day gets busy.
           </p>
         </div>
         {renderCreateJoinCard(false)}
@@ -368,7 +386,7 @@ export function SquadScreen() {
   return (
     <div className="rise space-y-5" data-testid="screen-squad">
       {/* Centerpiece SVG Progress Ring Card */}
-      <section className="rounded-2xl border border-black/8 bg-card p-6 dark:border-white/10 sm:p-8">
+      <section className="rounded-2xl border border-black/8 bg-card p-4 dark:border-white/10 sm:p-6">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
             {activeSquad.name} · {paused ? "Streak frozen" : `${activeSquad.streakDays}-day streak`}
@@ -389,36 +407,48 @@ export function SquadScreen() {
         <div className="mt-6 flex flex-col items-center text-center">
           <CenterpieceKhatamRing percent={activeSquad.khatamPercent} />
           <h1
-            className="font-display mt-5 text-3xl"
+            className="font-display mt-5 text-2xl sm:text-3xl"
             data-testid="text-khatam-heading"
           >
-            Squad Khatam · {Math.round(activeSquad.khatamPercent)}% Complete
+            Khatam Circle · {Math.round(activeSquad.khatamPercent)}% Complete
           </h1>
           <p className="mt-1 text-xs text-muted-foreground">
             {activeSquad.completedRukus} of {activeSquad.totalRukus} Rukus read together
           </p>
 
-          <button
-            type="button"
-            onClick={handleCopyCode}
-            data-testid="button-copy-squad-code"
-            className="ease-quiet mt-4 inline-flex items-center gap-1.5 rounded-full border border-black/8 bg-background px-3.5 py-1.5 text-xs text-muted-foreground hover:border-primary/40 hover:text-foreground dark:border-white/10"
-          >
-            {copied ? (
-              <>
-                <Check className="h-3.5 w-3.5 text-primary" strokeWidth={1.5} />
-                Invite link copied
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
-                Share code:{" "}
-                <span className="font-mono font-medium text-foreground">
-                  {activeSquad.code}
-                </span>
-              </>
-            )}
-          </button>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={handleCopyCode}
+              data-testid="button-copy-squad-code"
+              className="ease-quiet inline-flex items-center gap-1.5 rounded-full border border-black/8 bg-background px-3.5 py-1.5 text-xs text-muted-foreground hover:border-primary/40 hover:text-foreground dark:border-white/10"
+            >
+              {copied ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-primary" strokeWidth={1.5} />
+                  Invite link copied
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  Share code:{" "}
+                  <span className="font-mono font-medium text-foreground">
+                    {activeSquad.code}
+                  </span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShareOpen(true)}
+              data-testid="button-squad-share-milestone"
+              className="ease-quiet inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-3.5 py-1.5 text-xs font-medium text-accent hover:bg-accent/15"
+            >
+              <Share2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+              Share Milestone
+            </button>
+          </div>
         </div>
       </section>
 
@@ -548,16 +578,32 @@ export function SquadScreen() {
       </section>
 
       {/* Create / Join Drawer Modal */}
-      {drawerOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
-          onClick={() => setDrawerOpen(false)}
-        >
-          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md">
-            {renderCreateJoinCard(true)}
-          </div>
-        </div>
-      )}
+      {drawerOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={drawerTab === "create" ? "Create Khatam Circle" : "Join Khatam Circle"}
+            data-testid="modal-circle-create-join"
+            onClick={() => setDrawerOpen(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="max-h-[90dvh] w-full max-w-md overflow-y-auto"
+            >
+              {renderCreateJoinCard(true)}
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      <StoryCardModal
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        payload={{ kind: "circle" }}
+      />
     </div>
   );
 }

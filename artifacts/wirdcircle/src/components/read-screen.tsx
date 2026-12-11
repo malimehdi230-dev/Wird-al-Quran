@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Check,
   ChevronLeft,
@@ -61,7 +62,7 @@ function ReaderVerseItem({
     <article
       data-testid={`card-verse-${verse.verseKey}`}
       className={cn(
-        "ease-quiet rounded-2xl border bg-card p-5 dark:border-white/10 sm:p-7",
+        "ease-quiet rounded-2xl border bg-card p-4 dark:border-white/10 sm:p-6",
         isPlaying ? "border-primary/40" : "border-black/8",
       )}
     >
@@ -214,6 +215,20 @@ export function ReadScreen() {
   const [storyPayload, setStoryPayload] = useState<StoryCardPayload | null>(
     null,
   );
+
+  useEffect(() => {
+    if (!contextDrawerOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setContextDrawerOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [contextDrawerOpen]);
 
   // Floating Qari Audio state
   const qariAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -528,7 +543,7 @@ export function ReadScreen() {
                 : `Mushaf Page ${activePageNumber}`}
           </p>
           <h1
-            className="font-display mt-1 text-4xl sm:text-5xl"
+            className="font-display mt-1 text-2xl sm:text-3xl"
             data-testid="text-surah-name"
           >
             {readerMode === "surah"
@@ -672,7 +687,9 @@ export function ReadScreen() {
       )}
 
       {/* CONTEXT UNLOCK DRAWER */}
-      {contextDrawerOpen && (
+      {contextDrawerOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
           role="dialog"
@@ -682,7 +699,7 @@ export function ReadScreen() {
           onClick={() => setContextDrawerOpen(false)}
         >
           <div
-            className="rise max-h-[88dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-black/8 bg-background p-5 dark:border-white/10 sm:rounded-2xl sm:p-6"
+            className="rise max-h-[88dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-black/8 bg-background p-4 dark:border-white/10 sm:rounded-2xl sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-center justify-between">
@@ -729,7 +746,8 @@ export function ReadScreen() {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
       <StoryCardModal

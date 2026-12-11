@@ -19,7 +19,7 @@ export function SurahContextCard({ chapterId }: SurahContextCardProps) {
   if (query.isLoading) {
     return (
       <section
-        className="rounded-xl border border-border bg-card p-6 sm:p-8"
+        className="rounded-xl border border-border bg-card p-4 sm:p-6"
         data-testid="card-surah-context-loading"
       >
         <div className="shimmer h-3 w-36 rounded" />
@@ -37,7 +37,7 @@ export function SurahContextCard({ chapterId }: SurahContextCardProps) {
 
   return (
     <section
-      className="rise rounded-xl border border-border bg-card p-6 sm:p-8"
+      className="rise rounded-xl border border-border bg-card p-4 sm:p-6"
       data-testid="card-surah-context"
     >
       <div className="flex items-start justify-between gap-4 border-b border-border pb-5">
@@ -46,7 +46,7 @@ export function SurahContextCard({ chapterId }: SurahContextCardProps) {
             <BookOpen className="h-3.5 w-3.5" strokeWidth={1.5} />
             Surah Context Unlocked · {ctx.revelationPlace}
           </p>
-          <h3 className="font-display mt-2 text-3xl text-foreground">
+          <h3 className="font-display mt-2 text-2xl text-foreground">
             {ctx.surahName}: {ctx.keyTheme}
           </h3>
         </div>

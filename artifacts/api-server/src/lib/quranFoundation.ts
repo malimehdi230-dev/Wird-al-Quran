@@ -1,0 +1,750 @@
+import { logger } from "./logger";
+
+type QfEnvironment = "production" | "prelive";
+
+const ENV_URLS: Record<QfEnvironment, { auth: string; api: string }> = {
+  production: {
+    auth: "https://oauth2.quran.foundation/oauth2/token",
+    api: "https://apis.quran.foundation/content/api/v4",
+  },
+  prelive: {
+    auth: "https://prelive-oauth2.quran.foundation/oauth2/token",
+    api: "https://apis-prelive.quran.foundation/content/api/v4",
+  },
+};
+
+const GRANULAR_SCOPES =
+  "content.quran.read content.translations.read content.audio.read content.metadata.read";
+const LEGACY_SCOPE = "content";
+
+const VERSE_AUDIO_CDN = "https://verses.quran.foundation/";
+const WORD_AUDIO_CDN = "https://audio.qurancdn.com/";
+const PRIMARY_TRANSLATION_ID = 131; // Dr. Mustafa Khattab, The Clear Quran
+const FALLBACK_TRANSLATION_ID = 85; // M.A.S. Abdel Haleem (available on prelive)
+const DEFAULT_RECITER_ID = 7; // Mishary Rashid Alafasy
+
+interface TokenCache {
+  accessToken: string;
+  expiresAt: number;
+  env: QfEnvironment;
+}
+
+let cachedToken: TokenCache | null = null;
+let inFlightTokenPromise: Promise<TokenCache> | null = null;
+
+export class QuranApiError extends Error {
+  status: number;
+  constructor(message: string, status = 502) {
+    super(message);
+    this.name = "QuranApiError";
+    this.status = status;
+  }
+}
+
+function getCredentials(): { clientId: string; clientSecret: string } {
+  const clientId = process.env["QF_CLIENT_ID"]?.trim();
+  const clientSecret = process.env["QF_CLIENT_SECRET"]?.trim();
+
+  if (!clientId || !clientSecret) {
+    throw new QuranApiError(
+      "Quran Foundation API credentials are not configured on the server.",
+      503,
+    );
+  }
+
+  return { clientId, clientSecret };
+}
+
+async function requestTokenForEnv(
+  env: QfEnvironment,
+  clientId: string,
+  clientSecret: string,
+  scope: string,
+): Promise<{
+  ok: boolean;
+  status: number;
+  accessToken?: string;
+  expiresIn?: number;
+  errorCode?: string;
+}> {
+  const basicAuth = Buffer.from(`${clientId}:${clientSecret}`).toString(
+    "base64",
+  );
+
+  const response = await fetch(ENV_URLS[env].auth, {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${basicAuth}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+      Accept: "application/json",
+    },
+    body: new URLSearchParams({
+      grant_type: "client_credentials",
+      scope,
+    }).toString(),
+  });
+
+  const data = (await response.json().catch(() => ({}))) as {
+    access_token?: string;
+    expires_in?: number;
+    error?: string;
+  };
+
+  if (response.ok && data.access_token) {
+    return {
+      ok: true,
+      status: response.status,
+      accessToken: data.access_token,
+      expiresIn: data.expires_in,
+    };
+  }
+
+  return {
+    ok: false,
+    status: response.status,
+    errorCode: data.error,
+  };
+}
+
+async function acquireTokenForEnv(
+  env: QfEnvironment,
+  clientId: string,
+  clientSecret: string,
+): Promise<{
+  ok: boolean;
+  status: number;
+  accessToken?: string;
+  expiresIn?: number;
+  errorCode?: string;
+}> {
+  const granularAttempt = await requestTokenForEnv(
+    env,
+    clientId,
+    clientSecret,
+    GRANULAR_SCOPES,
+  );
+  if (granularAttempt.ok) {
+    return granularAttempt;
+  }
+
+  if (granularAttempt.errorCode === "invalid_scope") {
+    return requestTokenForEnv(env, clientId, clientSecret, LEGACY_SCOPE);
+  }
+
+  return granularAttempt;
+}
+
+async function fetchAccessToken(forceRefresh = false): Promise<TokenCache> {
+  const now = Date.now();
+  if (!forceRefresh && cachedToken && now < cachedToken.expiresAt) {
+    return cachedToken;
+  }
+
+  if (inFlightTokenPromise) {
+    return inFlightTokenPromise;
+  }
+
+  const { clientId, clientSecret } = getCredentials();
+  const configuredEnv = process.env["QF_ENV"]?.trim().toLowerCase();
+  const candidateEnvs: QfEnvironment[] =
+    configuredEnv === "prelive"
+      ? ["prelive"]
+      : configuredEnv === "production"
+        ? ["production"]
+        : ["production", "prelive"];
+
+  inFlightTokenPromise = (async () => {
+    let lastStatus = 502;
+
+    for (const env of candidateEnvs) {
+      const attempt = await acquireTokenForEnv(env, clientId, clientSecret);
+      if (attempt.ok && attempt.accessToken) {
+        const expiresInSeconds =
+          typeof attempt.expiresIn === "number" && attempt.expiresIn > 0
+            ? attempt.expiresIn
+            : 3600;
+        const ttlMs = Math.max(expiresInSeconds - 60, 10) * 1000;
+
+        cachedToken = {
+          accessToken: attempt.accessToken,
+          expiresAt: Date.now() + ttlMs,
+          env,
+        };
+
+        logger.info(
+          { env, expiresInSeconds },
+          "Cached new Quran Foundation OAuth2 access token",
+        );
+
+        return cachedToken;
+      }
+
+      lastStatus = attempt.status;
+      logger.warn(
+        { env, status: attempt.status, errorCode: attempt.errorCode },
+        "Quran Foundation OAuth2 token attempt failed",
+      );
+    }
+
+    throw new QuranApiError(
+      `Quran Foundation OAuth2 token request failed (${lastStatus})`,
+      502,
+    );
+  })();
+
+  try {
+    return await inFlightTokenPromise;
+  } finally {
+    inFlightTokenPromise = null;
+  }
+}
+
+async function qfFetch<T>(path: string, hasRetried = false): Promise<T> {
+  const { clientId } = getCredentials();
+  const token = await fetchAccessToken(hasRetried);
+
+  const url = `${ENV_URLS[token.env].api}${path}`;
+  const response = await fetch(url, {
+    method: "GET",
+    headers: {
+      "x-auth-token": token.accessToken,
+      "x-client-id": clientId,
+      Accept: "application/json",
+    },
+  });
+
+  if (response.status === 401 && !hasRetried) {
+    logger.warn(
+      { path, env: token.env },
+      "Quran Foundation API returned 401; refreshing token and retrying once",
+    );
+    cachedToken = null;
+    return qfFetch<T>(path, true);
+  }
+
+  if (!response.ok) {
+    logger.error(
+      { status: response.status, path, env: token.env },
+      "Quran Foundation Content API request failed",
+    );
+    throw new QuranApiError(
+      `Quran Foundation API error (${response.status})`,
+      response.status === 404 ? 404 : 502,
+    );
+  }
+
+  return (await response.json()) as T;
+}
+
+function normalizeAudioUrl(
+  rawUrl: string | null | undefined,
+  baseUrl: string,
+): string | null {
+  if (!rawUrl) return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
+    return trimmed;
+  }
+  if (trimmed.startsWith("//")) {
+    return `https:${trimmed}`;
+  }
+  return `${baseUrl}${trimmed.replace(/^\/+/, "")}`;
+}
+
+function cleanTranslationText(rawText: string): string {
+  return rawText
+    .replace(/<sup[^>]*>.*?<\/sup>/gi, "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+interface RawChapter {
+  id: number;
+  revelation_place: string;
+  revelation_order: number;
+  bismillah_pre: boolean;
+  name_simple: string;
+  name_complex: string;
+  name_arabic: string;
+  verses_count: number;
+  pages: number[];
+  translated_name?: {
+    language_name?: string;
+    name?: string;
+  };
+}
+
+interface RawWord {
+  id: number;
+  position: number;
+  char_type_name?: string;
+  text_uthmani?: string;
+  text?: string;
+  audio_url?: string | null;
+  translation?: {
+    text?: string | null;
+  } | null;
+  transliteration?: {
+    text?: string | null;
+  } | null;
+}
+
+interface RawVerse {
+  id: number;
+  verse_number: number;
+  verse_key: string;
+  chapter_id?: number;
+  juz_number?: number;
+  hizb_number?: number;
+  ruku_number?: number;
+  page_number?: number;
+  text_uthmani?: string;
+  audio?: {
+    url?: string | null;
+  } | null;
+  translations?: Array<{
+    resource_id?: number;
+    text?: string;
+    resource_name?: string;
+  }>;
+  words?: RawWord[];
+}
+
+interface RawPagination {
+  current_page?: number;
+  next_page?: number | null;
+  total_pages?: number;
+  total_records?: number;
+}
+
+export interface NormalizedChapterSummary {
+  id: number;
+  nameSimple: string;
+  nameComplex: string;
+  nameArabic: string;
+  translatedName: string;
+  revelationPlace: string;
+  revelationOrder: number;
+  versesCount: number;
+  bismillahPre: boolean;
+  pages: number[];
+}
+
+export interface NormalizedWord {
+  id: number;
+  position: number;
+  charTypeName: string;
+  textUthmani: string;
+  translation: string | null;
+  transliteration: string | null;
+  audioUrl: string | null;
+}
+
+export interface NormalizedVerse {
+  id: number;
+  verseNumber: number;
+  verseKey: string;
+  chapterId: number;
+  juzNumber: number;
+  hizbNumber: number;
+  rukuNumber: number;
+  pageNumber: number;
+  textUthmani: string;
+  translation: string;
+  translationName: string;
+  audioUrl: string | null;
+  words: NormalizedWord[];
+}
+
+export interface NormalizedPagination {
+  currentPage: number;
+  nextPage: number | null;
+  totalPages: number;
+  totalRecords: number;
+}
+
+function mapChapter(raw: RawChapter): NormalizedChapterSummary {
+  return {
+    id: raw.id,
+    nameSimple: raw.name_simple,
+    nameComplex: raw.name_complex,
+    nameArabic: raw.name_arabic,
+    translatedName: raw.translated_name?.name ?? raw.name_simple,
+    revelationPlace: raw.revelation_place,
+    revelationOrder: raw.revelation_order,
+    versesCount: raw.verses_count,
+    bismillahPre: Boolean(raw.bismillah_pre),
+    pages: Array.isArray(raw.pages) ? raw.pages : [],
+  };
+}
+
+function mapVerse(raw: RawVerse, fallbackChapterId?: number): NormalizedVerse {
+  const parsedChapterFromKey = Number(raw.verse_key?.split(":")[0]);
+  const chapterId =
+    raw.chapter_id ??
+    (Number.isFinite(parsedChapterFromKey) && parsedChapterFromKey > 0
+      ? parsedChapterFromKey
+      : fallbackChapterId ?? 1);
+
+  const translations = raw.translations ?? [];
+  const primaryTranslation =
+    translations.find((t) => t.resource_id === PRIMARY_TRANSLATION_ID) ??
+    translations[0];
+
+  const defaultTranslationName =
+    primaryTranslation?.resource_id === FALLBACK_TRANSLATION_ID
+      ? "M.A.S. Abdel Haleem"
+      : "Dr. Mustafa Khattab, The Clear Quran";
+
+  const words: NormalizedWord[] = (raw.words ?? []).map((w) => ({
+    id: w.id,
+    position: w.position,
+    charTypeName: w.char_type_name ?? "word",
+    textUthmani: w.text_uthmani ?? w.text ?? "",
+    translation: w.translation?.text ?? null,
+    transliteration: w.transliteration?.text ?? null,
+    audioUrl: normalizeAudioUrl(w.audio_url, WORD_AUDIO_CDN),
+  }));
+
+  const textUthmani =
+    raw.text_uthmani ??
+    words
+      .map((w) => w.textUthmani)
+      .filter(Boolean)
+      .join(" ");
+
+  return {
+    id: raw.id,
+    verseNumber: raw.verse_number,
+    verseKey: raw.verse_key,
+    chapterId,
+    juzNumber: raw.juz_number ?? 1,
+    hizbNumber: raw.hizb_number ?? 1,
+    rukuNumber: raw.ruku_number ?? 1,
+    pageNumber: raw.page_number ?? 1,
+    textUthmani,
+    translation: cleanTranslationText(primaryTranslation?.text ?? ""),
+    translationName:
+      primaryTranslation?.resource_name ?? defaultTranslationName,
+    audioUrl: normalizeAudioUrl(raw.audio?.url, VERSE_AUDIO_CDN),
+    words,
+  };
+}
+
+function mapPagination(
+  raw: RawPagination | undefined,
+  fallbackCount: number,
+): NormalizedPagination {
+  return {
+    currentPage: raw?.current_page ?? 1,
+    nextPage: raw?.next_page ?? null,
+    totalPages: raw?.total_pages ?? 1,
+    totalRecords: raw?.total_records ?? fallbackCount,
+  };
+}
+
+export async function getQuranChapters(): Promise<{
+  chapters: NormalizedChapterSummary[];
+}> {
+  const data = await qfFetch<{ chapters: RawChapter[] }>(
+    "/chapters?language=en",
+  );
+  return {
+    chapters: (data.chapters ?? []).map(mapChapter),
+  };
+}
+
+export async function getQuranChapterById(id: number): Promise<{
+  chapter: NormalizedChapterSummary;
+  verses: NormalizedVerse[];
+  chapterAudioUrl: string | null;
+  pagination: NormalizedPagination;
+}> {
+  const verseQuery = new URLSearchParams({
+    language: "en",
+    words: "true",
+    translations: `${PRIMARY_TRANSLATION_ID},${FALLBACK_TRANSLATION_ID}`,
+    audio: String(DEFAULT_RECITER_ID),
+    fields: "text_uthmani,chapter_id",
+    word_fields: "text_uthmani,audio_url,translation,transliteration",
+    translation_fields: "resource_name,resource_id,text",
+    per_page: "50",
+    page: "1",
+  }).toString();
+
+  const [chapterData, versesData, audioData] = await Promise.all([
+    qfFetch<{ chapter: RawChapter }>(`/chapters/${id}?language=en`),
+    qfFetch<{ verses: RawVerse[]; pagination?: RawPagination }>(
+      `/verses/by_chapter/${id}?${verseQuery}`,
+    ),
+    qfFetch<{ audio_file?: { audio_url?: string | null } }>(
+      `/chapter_recitations/${DEFAULT_RECITER_ID}/${id}`,
+    ).catch((err) => {
+      logger.warn(
+        {
+          chapterId: id,
+          err: err instanceof Error ? err.message : String(err),
+        },
+        "Optional chapter audio recitation fetch failed",
+      );
+      return { audio_file: undefined };
+    }),
+  ]);
+
+  const verses = (versesData.verses ?? []).map((v) => mapVerse(v, id));
+  const chapterAudioUrl = normalizeAudioUrl(
+    audioData.audio_file?.audio_url,
+    VERSE_AUDIO_CDN,
+  );
+
+  return {
+    chapter: mapChapter(chapterData.chapter),
+    verses,
+    chapterAudioUrl,
+    pagination: mapPagination(versesData.pagination, verses.length),
+  };
+}
+
+export async function getQuranRukuByNumber(rukuNumber: number): Promise<{
+  rukuNumber: number;
+  verses: NormalizedVerse[];
+  pagination: NormalizedPagination;
+}> {
+  const verseQuery = new URLSearchParams({
+    language: "en",
+    words: "true",
+    translations: `${PRIMARY_TRANSLATION_ID},${FALLBACK_TRANSLATION_ID}`,
+    audio: String(DEFAULT_RECITER_ID),
+    fields: "text_uthmani,chapter_id",
+    word_fields: "text_uthmani,audio_url,translation,transliteration",
+    translation_fields: "resource_name,resource_id,text",
+    per_page: "50",
+    page: "1",
+  }).toString();
+
+  const data = await qfFetch<{ verses: RawVerse[]; pagination?: RawPagination }>(
+    `/verses/by_ruku/${rukuNumber}?${verseQuery}`,
+  );
+
+  const verses = (data.verses ?? []).map((v) => mapVerse(v));
+
+  return {
+    rukuNumber,
+    verses,
+    pagination: mapPagination(data.pagination, verses.length),
+  };
+}
+
+export async function getQuranPageByNumber(pageNumber: number): Promise<{
+  pageNumber: number;
+  verses: NormalizedVerse[];
+  pagination: NormalizedPagination;
+}> {
+  const verseQuery = new URLSearchParams({
+    language: "en",
+    words: "true",
+    translations: `${PRIMARY_TRANSLATION_ID},${FALLBACK_TRANSLATION_ID}`,
+    audio: String(DEFAULT_RECITER_ID),
+    fields: "text_uthmani,chapter_id",
+    word_fields: "text_uthmani,audio_url,translation,transliteration",
+    translation_fields: "resource_name,resource_id,text",
+    per_page: "50",
+    page: "1",
+  }).toString();
+
+  const data = await qfFetch<{ verses: RawVerse[]; pagination?: RawPagination }>(
+    `/verses/by_page/${pageNumber}?${verseQuery}`,
+  );
+
+  const verses = (data.verses ?? []).map((v) => mapVerse(v));
+
+  return {
+    pageNumber,
+    verses,
+    pagination: mapPagination(data.pagination, verses.length),
+  };
+}
+
+interface CuratedContext {
+  keyTheme: string;
+  historicalContext: string;
+  reflectionPrompt: string;
+}
+
+const CURATED_SURAH_CONTEXT: Record<number, CuratedContext> = {
+  1: {
+    keyTheme: "Covenant of Mercy & Guided Presence",
+    historicalContext:
+      "Revealed early in Makkah as the first complete Surah, Al-Fatihah is called Umm al-Kitab (the Mother of the Book). It shifts gracefully from third-person praise of Allah's mercy to an intimate second-person conversation: 'You alone we worship, and You alone we ask for help.'",
+    reflectionPrompt:
+      "Notice the shift from 'I' to 'We' in verse 5 — even when you pray alone, you stand in a living circle of believers asking for guidance together.",
+  },
+  2: {
+    keyTheme: "Steadfastness, Responsibility & Community",
+    historicalContext:
+      "Revealed in Madinah over several years as the Muslim community formed its first society, Al-Baqarah establishes spiritual, ethical, and communal foundations — moving from the inner posture of God-consciousness (taqwa) to practical mercy, justice, and resilience.",
+    reflectionPrompt:
+      "Where in your week is Allah inviting you to move from knowing what is right to quietly practicing it?",
+  },
+  18: {
+    keyTheme: "Refuge from Four Trials: Faith, Wealth, Knowledge & Power",
+    historicalContext:
+      "Revealed in Makkah during intense social pressure, Al-Kahf opens with young believers who stepped away from conformity to protect their hearts. Its four narratives offer an anchor whenever material status or noise competes with conviction.",
+    reflectionPrompt:
+      "Which noise in your day pulls hardest at your stillness, and what small refuge can you protect before sunset?",
+  },
+  36: {
+    keyTheme: "Awakening the Heart to Signs of Life",
+    historicalContext:
+      "Revealed in middle Makkah, Surah Ya-Sin invites the listener to see revival everywhere — in barren earth made green, in the precision of night and day, and in the quiet certainty that no sincere step toward good is ever lost.",
+    reflectionPrompt:
+      "What ordinary sign around you today reminds you that renewal is always possible?",
+  },
+  55: {
+    keyTheme: "Proportion, Beauty & Uncounted Favors",
+    historicalContext:
+      "Revealed in Makkah, Ar-Rahman pairs cosmic balance with intimate tenderness. Its recurring refrain asks the listener to pause and recognize mercy woven into both the visible world and the unseen hereafter.",
+    reflectionPrompt:
+      "Name one quiet favor from today that you almost walked past without noticing.",
+  },
+  67: {
+    keyTheme: "Seeing Purpose Beneath Every Moment",
+    historicalContext:
+      "Revealed in Makkah, Surah Al-Mulk redirects attention upward to the perfection of the skies and inward to the purpose of life and death: not who produces the most, but who acts with the greatest excellence (ahsanu 'amala).",
+    reflectionPrompt:
+      "What is one small action you can do today with ihsan — quiet excellence — simply because Allah sees it?",
+  },
+  93: {
+    keyTheme: "Consolation After Silence",
+    historicalContext:
+      "Revealed in Makkah after a pause in revelation that deeply grieved the Prophet (peace be upon him), Ad-Duha swears by the morning light and the stillness of night to reassure the heart: your Lord has neither abandoned you nor grown displeased.",
+    reflectionPrompt:
+      "When a season feels quiet or slow, how can you read stillness as preparation rather than absence?",
+  },
+  94: {
+    keyTheme: "Ease Woven Inside Difficulty",
+    historicalContext:
+      "Paired closely with Ad-Duha in early Makkah, Ash-Sharh uses the Arabic definite article for hardship once and indefinite ease twice — classical scholars note that a single hardship can never overpower two eases.",
+    reflectionPrompt:
+      "Look at the heaviest responsibility on your plate today: where is a thread of ease already present inside it?",
+  },
+  103: {
+    keyTheme: "Time, Truth & Patient Companionship",
+    historicalContext:
+      "One of the earliest Makkan Surahs, Al-Asr compresses an entire life ethic into three verses. Imam al-Shafi'i remarked that if people reflected on this Surah alone, it would suffice them — anchoring salvation in faith, righteous action, and mutual encouragement.",
+    reflectionPrompt:
+      "Who in your circle could use a quiet word of patience or encouragement from you today?",
+  },
+  108: {
+    keyTheme: "Abundance Beyond Appearances",
+    historicalContext:
+      "Revealed in Makkah when critics mocked the Prophet (peace be upon him) as cut off after the loss of his sons, Al-Kawthar answers with brevity and permanence: true abundance belongs to those who turn to Allah in prayer and generosity.",
+    reflectionPrompt:
+      "Where can you choose gratitude and quiet generosity over comparison today?",
+  },
+  112: {
+    keyTheme: "Pure Oneness & Self-Sufficiency",
+    historicalContext:
+      "Revealed in Makkah in response to questions about Allah's nature, Al-Ikhlas distills pure tawhid into four rhythmic lines. The Prophet (peace be upon him) described it as equal to a third of the Quran's message.",
+    reflectionPrompt:
+      "Because Allah is Al-Samad — the Eternal Refuge — what worry can you set down in His hands right now?",
+  },
+  113: {
+    keyTheme: "Seeking Shelter Before Dawn",
+    historicalContext:
+      "Revealed alongside An-Nas as the Mu'awwidhatayn (the two Surahs of refuge), Al-Falaq teaches the believer to turn to the Lord of the breaking dawn against outer harms, envy, and the uncertainties of night.",
+    reflectionPrompt:
+      "Begin or close your day by consciously placing what you cannot control under the care of the Lord of Daybreak.",
+  },
+  114: {
+    keyTheme: "Guarding the Inner Whisper",
+    historicalContext:
+      "The closing Surah of the Mushaf invokes Allah as Lord, Sovereign, and God of humanity — seeking refuge not from distant enemies, but from the retreating whisper (al-waswas) that unsettles the chest from within.",
+    reflectionPrompt:
+      "Notice one anxious or distracting inner whisper today and answer it with calm remembrance of Allah.",
+  },
+};
+
+function stripHtmlToPlainText(html: string): string {
+  return html
+    .replace(/<h[1-6][^>]*>.*?<\/h[1-6]>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function summarizeToTwoSentences(text: string, maxChars = 340): string {
+  const cleaned = stripHtmlToPlainText(text);
+  if (!cleaned) return "";
+  const sentences = cleaned.match(/[^.!?]+[.!?]+/g) ?? [cleaned];
+  let out = "";
+  for (const s of sentences) {
+    const candidate = out ? `${out} ${s.trim()}` : s.trim();
+    if (candidate.length > maxChars && out) break;
+    out = candidate;
+    if (out.length >= 180) break;
+  }
+  return out.length > maxChars ? `${out.slice(0, maxChars - 1).trim()}…` : out;
+}
+
+export interface NormalizedSurahContext {
+  chapterId: number;
+  surahName: string;
+  surahNameArabic: string;
+  revelationPlace: string;
+  keyTheme: string;
+  historicalContext: string;
+  reflectionPrompt: string;
+  source: string;
+}
+
+export async function getSurahContextCard(
+  chapterId: number,
+): Promise<NormalizedSurahContext> {
+  const [chapterData, infoData] = await Promise.all([
+    qfFetch<{ chapter: RawChapter }>(`/chapters/${chapterId}?language=en`),
+    qfFetch<{
+      chapter_info?: {
+        short_text?: string;
+        text?: string;
+        source?: string;
+      };
+    }>(`/chapters/${chapterId}/info?language=en`).catch(() => ({
+      chapter_info: undefined,
+    })),
+  ]);
+
+  const chapter = mapChapter(chapterData.chapter);
+  const curated = CURATED_SURAH_CONTEXT[chapterId];
+  const liveInfo = infoData.chapter_info;
+  const liveSummary = summarizeToTwoSentences(
+    liveInfo?.short_text || liveInfo?.text || "",
+  );
+
+  const revelationLabel =
+    chapter.revelationPlace.toLowerCase() === "madinah"
+      ? "Madinan Revelation"
+      : "Makkan Revelation";
+
+  return {
+    chapterId: chapter.id,
+    surahName: chapter.nameSimple,
+    surahNameArabic: chapter.nameArabic,
+    revelationPlace: revelationLabel,
+    keyTheme: curated?.keyTheme ?? `${chapter.translatedName} — Core Message`,
+    historicalContext:
+      curated?.historicalContext ??
+      (liveSummary ||
+        `Surah ${chapter.nameSimple} (${chapter.translatedName}) is a ${revelationLabel.toLowerCase()} of ${chapter.versesCount} verses inviting stillness, reflection, and steadiness in faith.`),
+    reflectionPrompt:
+      curated?.reflectionPrompt ??
+      `Pause for 30 seconds after reciting ${chapter.nameSimple}: which single phrase stayed with your heart, and how can you carry it into your next prayer?`,
+    source: liveInfo?.source?.trim() || "Quran Foundation · Adapted from Tafsir Ibn Ashur",
+  };
+}

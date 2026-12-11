@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "WirdCircle"
+description = "A refined, mobile-first Quran habit and Salah comprehension web app for Gen Z Muslims, featuring calm editorial typography, live Quran Foundation API integration (Uthmani script, word-by-word meanings, translations, and audio), Daily Wird & Squad, and SalahXP."
+version = "1.0.0"
+id = "artifacts/wirdcircle"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 20945
+
+[services.development]
+run = "pnpm --filter @workspace/wirdcircle run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/wirdcircle", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/wirdcircle/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "20945"
+BASE_PATH = "/"

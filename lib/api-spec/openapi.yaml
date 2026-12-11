@@ -1,0 +1,689 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: API specification for Wird al-Quran
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: quran
+    description: Quran Foundation Content API proxy operations
+  - name: squads
+    description: Co-op Squad Khatam operations
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /quran/chapters:
+    get:
+      operationId: listQuranChapters
+      tags: [quran]
+      summary: List all 114 Surahs
+      description: Fetches the list of Surahs from the Quran Foundation Content API
+      responses:
+        "200":
+          description: List of Surahs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuranChaptersResponse"
+        "502":
+          description: Upstream Quran Foundation API error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /quran/chapter/{id}:
+    get:
+      operationId: getQuranChapter
+      tags: [quran]
+      summary: Get Surah verses with Uthmani text, English translation, word-by-word meanings, and audio
+      description: Fetches a Surah's metadata and verses including Uthmani script, English translation, word-by-word meanings/transliterations, and audio URLs
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Chapter (Surah) number from 1 to 114
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 114
+      responses:
+        "200":
+          description: Chapter metadata and verses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuranChapterDetail"
+        "400":
+          description: Invalid chapter id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Upstream Quran Foundation API error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /quran/ruku/{rukuNumber}:
+    get:
+      operationId: getQuranRuku
+      tags: [quran]
+      summary: Get verses for a specific Ruku
+      description: Fetches verses belonging to a specific Ruku with Uthmani text, English translation, word-by-word meanings/transliterations, and audio URLs
+      parameters:
+        - name: rukuNumber
+          in: path
+          required: true
+          description: Ruku number from 1 to 556
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 556
+      responses:
+        "200":
+          description: Verses for the requested Ruku
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuranRukuDetail"
+        "400":
+          description: Invalid ruku number
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Upstream Quran Foundation API error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /quran/page/{pageNumber}:
+    get:
+      operationId: getQuranPage
+      tags: [quran]
+      summary: Get verses for a specific Mushaf page
+      description: Fetches verses belonging to a specific Mushaf page (1-604) with Uthmani text, English translation, word-by-word meanings/transliterations, and audio URLs
+      parameters:
+        - name: pageNumber
+          in: path
+          required: true
+          description: Mushaf page number from 1 to 604
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 604
+      responses:
+        "200":
+          description: Verses for the requested Mushaf page
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuranPageDetail"
+        "400":
+          description: Invalid page number
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Upstream Quran Foundation API error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /quran/context/{chapterId}:
+    get:
+      operationId: getSurahContext
+      tags: [quran]
+      summary: Get verified historical context and reflection for a Surah
+      description: Returns a concise 30-second historical context and key reflection tied directly to the requested Surah, backed by Quran Foundation chapter info
+      parameters:
+        - name: chapterId
+          in: path
+          required: true
+          description: Chapter (Surah) number from 1 to 114
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 114
+      responses:
+        "200":
+          description: Verified Surah Context Card data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SurahContextCard"
+        "400":
+          description: Invalid chapter id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Upstream Quran Foundation API error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /squads:
+    post:
+      operationId: createSquad
+      tags: [squads]
+      summary: Create a new 4-friend Squad Khatam
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SquadCreateInput"
+      responses:
+        "201":
+          description: Created squad
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SquadDetail"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /squads/{code}:
+    get:
+      operationId: getSquad
+      tags: [squads]
+      summary: Get a Squad Khatam by its shareable code
+      parameters:
+        - name: code
+          in: path
+          required: true
+          description: Short shareable squad code
+          schema:
+            type: string
+            minLength: 6
+            maxLength: 10
+            pattern: "^[A-Z0-9]{6,10}$"
+      responses:
+        "200":
+          description: Squad details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SquadDetail"
+        "404":
+          description: Squad not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /squads/{code}/join:
+    post:
+      operationId: joinSquad
+      tags: [squads]
+      summary: Join an existing Squad Khatam (up to 4 friends)
+      parameters:
+        - name: code
+          in: path
+          required: true
+          description: Short shareable squad code
+          schema:
+            type: string
+            minLength: 6
+            maxLength: 10
+            pattern: "^[A-Z0-9]{6,10}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SquadJoinInput"
+      responses:
+        "200":
+          description: Updated squad details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SquadDetail"
+        "400":
+          description: Squad full or invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Squad not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /squads/{code}/checkin:
+    post:
+      operationId: checkInSquadMember
+      tags: [squads]
+      summary: Update a squad member's daily status (done or paused)
+      parameters:
+        - name: code
+          in: path
+          required: true
+          description: Short shareable squad code
+          schema:
+            type: string
+            minLength: 6
+            maxLength: 10
+            pattern: "^[A-Z0-9]{6,10}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SquadCheckInInput"
+      responses:
+        "200":
+          description: Updated squad details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SquadDetail"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Squad or member not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /squads/{code}/cover:
+    post:
+      operationId: coverFriendRuku
+      tags: [squads]
+      summary: Cover a teammate's Ruku to keep the squad streak alive
+      parameters:
+        - name: code
+          in: path
+          required: true
+          description: Short shareable squad code
+          schema:
+            type: string
+            minLength: 6
+            maxLength: 10
+            pattern: "^[A-Z0-9]{6,10}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SquadCoverInput"
+      responses:
+        "200":
+          description: Updated squad details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SquadDetail"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Squad or member not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+    QuranChapterSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+        nameSimple:
+          type: string
+        nameComplex:
+          type: string
+        nameArabic:
+          type: string
+        translatedName:
+          type: string
+        revelationPlace:
+          type: string
+        revelationOrder:
+          type: integer
+        versesCount:
+          type: integer
+        bismillahPre:
+          type: boolean
+        pages:
+          type: array
+          items:
+            type: integer
+      required:
+        - id
+        - nameSimple
+        - nameComplex
+        - nameArabic
+        - translatedName
+        - revelationPlace
+        - revelationOrder
+        - versesCount
+        - bismillahPre
+        - pages
+    QuranChaptersResponse:
+      type: object
+      properties:
+        chapters:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuranChapterSummary"
+      required:
+        - chapters
+    QuranWord:
+      type: object
+      properties:
+        id:
+          type: integer
+        position:
+          type: integer
+        charTypeName:
+          type: string
+        textUthmani:
+          type: string
+        translation:
+          type: ["string", "null"]
+        transliteration:
+          type: ["string", "null"]
+        audioUrl:
+          type: ["string", "null"]
+      required:
+        - id
+        - position
+        - charTypeName
+        - textUthmani
+        - translation
+        - transliteration
+        - audioUrl
+    QuranVerse:
+      type: object
+      properties:
+        id:
+          type: integer
+        verseNumber:
+          type: integer
+        verseKey:
+          type: string
+        chapterId:
+          type: integer
+        juzNumber:
+          type: integer
+        hizbNumber:
+          type: integer
+        rukuNumber:
+          type: integer
+        pageNumber:
+          type: integer
+        textUthmani:
+          type: string
+        translation:
+          type: string
+        translationName:
+          type: string
+        audioUrl:
+          type: ["string", "null"]
+        words:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuranWord"
+      required:
+        - id
+        - verseNumber
+        - verseKey
+        - chapterId
+        - juzNumber
+        - hizbNumber
+        - rukuNumber
+        - pageNumber
+        - textUthmani
+        - translation
+        - translationName
+        - audioUrl
+        - words
+    QuranPagination:
+      type: object
+      properties:
+        currentPage:
+          type: integer
+        nextPage:
+          type: ["integer", "null"]
+        totalPages:
+          type: integer
+        totalRecords:
+          type: integer
+      required:
+        - currentPage
+        - nextPage
+        - totalPages
+        - totalRecords
+    QuranChapterDetail:
+      type: object
+      properties:
+        chapter:
+          $ref: "#/components/schemas/QuranChapterSummary"
+        verses:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuranVerse"
+        chapterAudioUrl:
+          type: ["string", "null"]
+        pagination:
+          $ref: "#/components/schemas/QuranPagination"
+      required:
+        - chapter
+        - verses
+        - chapterAudioUrl
+        - pagination
+    QuranRukuDetail:
+      type: object
+      properties:
+        rukuNumber:
+          type: integer
+        verses:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuranVerse"
+        pagination:
+          $ref: "#/components/schemas/QuranPagination"
+      required:
+        - rukuNumber
+        - verses
+        - pagination
+    QuranPageDetail:
+      type: object
+      properties:
+        pageNumber:
+          type: integer
+        verses:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuranVerse"
+        pagination:
+          $ref: "#/components/schemas/QuranPagination"
+      required:
+        - pageNumber
+        - verses
+        - pagination
+    SurahContextCard:
+      type: object
+      properties:
+        chapterId:
+          type: integer
+        surahName:
+          type: string
+        surahNameArabic:
+          type: string
+        revelationPlace:
+          type: string
+        keyTheme:
+          type: string
+        historicalContext:
+          type: string
+        reflectionPrompt:
+          type: string
+        source:
+          type: string
+      required:
+        - chapterId
+        - surahName
+        - surahNameArabic
+        - revelationPlace
+        - keyTheme
+        - historicalContext
+        - reflectionPrompt
+        - source
+    SquadMember:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        initials:
+          type: string
+        status:
+          type: string
+          enum: [done, pending, paused, covered]
+        coveredBy:
+          type: ["string", "null"]
+        completedTodayAt:
+          type: ["string", "null"]
+        rukusReadToday:
+          type: integer
+        isHost:
+          type: boolean
+      required:
+        - id
+        - name
+        - initials
+        - status
+        - coveredBy
+        - completedTodayAt
+        - rukusReadToday
+        - isHost
+    SquadDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+        code:
+          type: string
+        name:
+          type: string
+        streakDays:
+          type: integer
+        completedRukus:
+          type: integer
+        totalRukus:
+          type: integer
+        khatamPercent:
+          type: number
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/SquadMember"
+      required:
+        - id
+        - code
+        - name
+        - streakDays
+        - completedRukus
+        - totalRukus
+        - khatamPercent
+        - members
+    SquadCreateInput:
+      type: object
+      properties:
+        squadName:
+          type: string
+          minLength: 2
+          maxLength: 32
+        memberName:
+          type: string
+          minLength: 1
+          maxLength: 24
+      required:
+        - squadName
+        - memberName
+    SquadJoinInput:
+      type: object
+      properties:
+        memberName:
+          type: string
+          minLength: 1
+          maxLength: 24
+      required:
+        - memberName
+    SquadCheckInInput:
+      type: object
+      properties:
+        memberId:
+          type: integer
+        status:
+          type: string
+          enum: [done, paused, pending]
+        rukusDelta:
+          type: integer
+          minimum: 0
+          maximum: 5
+      required:
+        - memberId
+        - status
+    SquadCoverInput:
+      type: object
+      properties:
+        targetMemberId:
+          type: integer
+        coveredByName:
+          type: string
+          minLength: 1
+          maxLength: 24
+      required:
+        - targetMemberId
+        - coveredByName

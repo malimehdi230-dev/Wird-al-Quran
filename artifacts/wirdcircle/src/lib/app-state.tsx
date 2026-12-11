@@ -6,11 +6,16 @@ import {
   useMemo,
   useState,
   type ReactNode,
+  type Dispatch,
+  type SetStateAction,
 } from "react";
-import type { SquadDetail } from "@workspace/api-client-react";
+import { DEFAULT_GOAL, READER_LIMITS, loadGoal, type ReaderMode, type WirdGoal } from "@/lib/wird-goal";
+import { loadReadingLog, recordReading, type ReadingLog, type ReadingPortion } from "@/lib/wird-progress";
+import { getGetQuranReadingIndexQueryKey, useGetQuranReadingIndex, type SquadDetail } from "@workspace/api-client-react";
 import {
   PRAYER_DECK,
-  TOTAL_PRAYER_DECK_WORDS,
+  TOTAL_CORE_PRAYER_WORDS,
+  countMasteredWords,
   buildDemoMasteredSet,
   loadSavedMasteredSet,
   saveMasteredSet,
@@ -27,7 +32,42 @@ import {
 
 export type Theme = "light" | "dark";
 export type NavTab = "home" | "read" | "squad" | "salah";
-export type Commitment = "2_rukus" | "3_pages" | "1_short_surah";
+
+type ReaderLocation = {
+  mode: ReaderMode;
+  number: number;
+  ayah?: string;
+};
+const DEMO_READER_LOCATION: ReaderLocation = { mode: "surah", number: 1 };
+
+function loadReaderLocation(): ReaderLocation | null {
+  try {
+    const location = JSON.parse(localStorage.getItem("wc-reader-location") ?? "null");
+    if (!location || !Object.hasOwn(READER_LIMITS, location.mode)) return null;
+    const mode = location.mode as ReaderMode;
+    if (!Number.isInteger(location.number) || location.number < 1 ||
+        location.number > READER_LIMITS[mode]) return null;
+    return {
+      mode,
+      number: location.number,
+      ayah: typeof location.ayah === "string" && /^\d{1,3}:\d{1,3}$/.test(location.ayah)
+        ? location.ayah
+        : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function tabFromUrl(): NavTab {
+  if (typeof window === "undefined") return "home";
+  const params = new URLSearchParams(window.location.search);
+  const tab = params.get("tab");
+  if (tab === "circle") return "squad";
+  if (tab === "home" || tab === "read" || tab === "squad" || tab === "salah") return tab;
+  return params.has("squad") ? "squad" : "home";
+}
+
 export type WirdLogStatus = "completed" | "paused";
 
 export const INITIAL_DEMO_SQUAD: SquadDetail = {
@@ -35,9 +75,18 @@ export const INITIAL_DEMO_SQUAD: SquadDetail = {
   code: "NOOR24",
   name: "Fajr Circle",
   streakDays: 6,
-  completedRukus: 134,
+  completedRukus: 0,
   totalRukus: 556,
-  khatamPercent: 24.1,
+  goalMode: "khatam",
+  goal: { unit: "para", target: 30 },
+  completedUnits: 7,
+  targetUnits: 30,
+  khatamPercent: 23.3,
+  portions: Array.from({ length: 9 }, (_, index) => ({
+    juzNumber: index + 1,
+    memberId: index % 4 + 1,
+    completedById: index < 7 ? index % 4 + 1 : null,
+  })),
   members: [
     {
       id: 1,
@@ -90,44 +139,58 @@ function todayIsoForOffset(offset: MoonOffset): string {
   return `${y}-${m}-${day}`;
 }
 
-function makeInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "??";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
-
-function loadSavedWirdLog(): Record<string, WirdLogStatus> {
+function loadSavedWirdLog(legacyOffset: MoonOffset): Record<string, WirdLogStatus> {
   if (typeof window === "undefined") return {};
   try {
-    const raw = localStorage.getItem("wc-wird-log");
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, WirdLogStatus>;
-    return parsed && typeof parsed === "object" ? parsed : {};
+    const updated = localStorage.getItem("wc-wird-log-v2");
+    const raw = updated ?? localStorage.getItem("wc-wird-log");
+    const entries = Object.entries(JSON.parse(raw ?? "{}") ?? {});
+    return Object.fromEntries(entries.flatMap(([key, status]) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || (status !== "completed" && status !== "paused")) return [];
+      if (updated || !legacyOffset) return [[key, status]];
+      const day = new Date(key + "T00:00:00Z");
+      if (Number.isNaN(day.getTime())) return [];
+      day.setUTCDate(day.getUTCDate() - legacyOffset);
+      return [[day.toISOString().slice(0, 10), status]];
+    }));
   } catch {
     return {};
   }
 }
 
+export const PROFILE_NAME_LIMIT = 40;
+
+function normalizeProfileName(name: string) {
+  return Array.from(name.trim().replace(/\s+/g, " "))
+    .slice(0, PROFILE_NAME_LIMIT)
+    .join("")
+    .trimEnd();
+}
+
 interface AppState {
+  profileName: string;
+  setProfileName: (name: string) => void;
   theme: Theme;
   toggleTheme: () => void;
   demo: boolean;
   toggleDemo: () => void;
+  startJudgeDemo: () => void;
   activeTab: NavTab;
   setActiveTab: (tab: NavTab) => void;
-  commitment: Commitment;
-  setCommitment: (c: Commitment) => void;
+  goal: WirdGoal;
+  setGoal: (goal: WirdGoal) => void;
+  goalCount: number;
+  goalPercent: number;
+  readingLog: ReadingLog;
+  todayKey: string;
+  completedParas: number[];
+  markReading: (verseIds: number[], portions: ReadingPortion[]) => void;
+  readerLocation: ReaderLocation;
+  openReader: (mode: ReaderMode, number?: number) => void;
+  saveReaderAyah: (ayah: string) => void;
   paused: boolean;
   setPaused: (p: boolean) => void;
   wirdCompletedToday: boolean;
-  setWirdCompletedToday: (v: boolean) => void;
-  activeChapterId: number;
-  setActiveChapterId: (id: number) => void;
-  activeRukuNumber: number;
-  setActiveRukuNumber: (n: number) => void;
-  activePageNumber: number;
-  setActivePageNumber: (n: number) => void;
   goalSheetOpen: boolean;
   setGoalSheetOpen: (open: boolean) => void;
   milestonesVaultOpen: boolean;
@@ -145,8 +208,7 @@ interface AppState {
   activeWirdLog: Record<string, WirdLogStatus>;
   // Shared Squad state
   demoSquad: SquadDetail;
-  coverDemoFriend: (memberId: number) => void;
-  addDemoMember: (name: string) => void;
+  setDemoSquad: Dispatch<SetStateAction<SquadDetail>>;
   squadCode: string;
   setSquadCode: (code: string) => void;
   myName: string;
@@ -162,6 +224,24 @@ interface AppState {
 const Ctx = createContext<AppState | null>(null);
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
+  const [profileName, setSavedProfileName] = useState(() => {
+    try {
+      return normalizeProfileName(
+        localStorage.getItem("wc-profile-name") ??
+          localStorage.getItem("wc-member-name") ??
+          "",
+      );
+    } catch {
+      return "";
+    }
+  });
+  const setProfileName = (name: string) => {
+    const nextName = normalizeProfileName(name);
+    setSavedProfileName(nextName);
+    try {
+      localStorage.setItem("wc-profile-name", nextName);
+    } catch {}
+  };
   const [theme, setTheme] = useState<Theme>(() =>
     typeof window !== "undefined" && localStorage.getItem("wc-theme") === "dark"
       ? "dark"
@@ -170,36 +250,55 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [demo, setDemo] = useState<boolean>(() =>
     typeof window !== "undefined" && localStorage.getItem("wc-demo") === "1",
   );
-  const [activeTab, setActiveTab] = useState<NavTab>(() => {
-    if (typeof window === "undefined") return "home";
-    const t = new URLSearchParams(window.location.search).get("tab");
-    if (t === "home" || t === "read" || t === "squad" || t === "salah") {
-      return t;
+  const [activeTab, setTab] = useState<NavTab>(tabFromUrl);
+  const setActiveTab = useCallback((tab: NavTab) => {
+    if (tab !== tabFromUrl()) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", tab === "squad" ? "circle" : tab);
+      window.history.pushState(null, "", url);
     }
-    return "home";
-  });
-  const [commitment, setCommitment] = useState<Commitment>(() => {
-    if (typeof window === "undefined") return "1_short_surah";
-    const saved = localStorage.getItem("wc-commitment");
-    if (
-      saved === "2_rukus" ||
-      saved === "3_pages" ||
-      saved === "1_short_surah"
-    ) {
-      return saved;
-    }
-    return "1_short_surah";
-  });
-  const [paused, setPausedState] = useState<boolean>(
-    () =>
-      typeof window !== "undefined" &&
-      localStorage.getItem("wc-paused") === "1",
-  );
-  const [wirdCompletedToday, setWirdCompletedTodayState] =
-    useState<boolean>(false);
-  const [activeChapterId, setActiveChapterId] = useState<number>(1);
-  const [activeRukuNumber, setActiveRukuNumber] = useState<number>(1);
-  const [activePageNumber, setActivePageNumber] = useState<number>(1);
+    setTab(tab);
+  }, []);
+  useEffect(() => {
+    const syncTab = () => setTab(tabFromUrl());
+    window.addEventListener("popstate", syncTab);
+    return () => window.removeEventListener("popstate", syncTab);
+  }, []);
+  const [savedGoal, setSavedGoal] = useState(loadGoal);
+  const [demoGoal, setDemoGoal] = useState(DEFAULT_GOAL);
+  const goal = demo ? demoGoal : savedGoal;
+  const setGoal = demo ? setDemoGoal : setSavedGoal;
+  const [savedPaused, setSavedPaused] = useState(() => localStorage.getItem("wc-paused") === "1");
+  const [demoPaused, setDemoPaused] = useState(false);
+  const paused = demo ? demoPaused : savedPaused;
+  const [savedReading, setSavedReading] = useState(loadReadingLog);
+  const [demoReading, setDemoReading] = useState<ReadingLog>({});
+  const readingLog = demo ? demoReading : savedReading;
+  const [clockDay, setClockDay] = useState(() => todayIsoForOffset(0));
+  const [savedReaderLocation, setSavedReaderLocation] = useState(loadReaderLocation);
+  const [demoReaderLocation, setDemoReaderLocation] = useState<ReaderLocation | null>(DEMO_READER_LOCATION);
+  const readerLocation: ReaderLocation = (demo ? demoReaderLocation : savedReaderLocation) ?? {
+    mode: goal.unit === "ayah" ? "surah" : goal.unit,
+    number: 1,
+  };
+  const updateReaderLocation = demo ? setDemoReaderLocation : setSavedReaderLocation;
+  const openReader = useCallback((mode: ReaderMode, number = 1) => {
+    updateReaderLocation((previous) =>
+      previous?.mode === mode && previous.number === number ? previous : { mode, number },
+    );
+    setActiveTab("read");
+  }, [setActiveTab, updateReaderLocation]);
+
+  const saveReaderAyah = (ayah: string) => {
+    updateReaderLocation((previous) => previous?.ayah === ayah
+      ? previous
+      : { ...readerLocation, ayah },
+    );
+  };
+  useEffect(() => {
+    if (!savedReaderLocation) return;
+    try { localStorage.setItem("wc-reader-location", JSON.stringify(savedReaderLocation)); } catch {}
+  }, [savedReaderLocation]);
   const [goalSheetOpen, setGoalSheetOpen] = useState<boolean>(false);
   const [milestonesVaultOpen, setMilestonesVaultOpen] =
     useState<boolean>(false);
@@ -276,8 +375,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, []);
   const [savedWirdLog, setSavedWirdLog] = useState<
     Record<string, WirdLogStatus>
-  >(() => loadSavedWirdLog());
+  >(() => loadSavedWirdLog(moonOffset));
 
+  const [demoWirdLog, setDemoWirdLog] = useState<Record<string, WirdLogStatus>>({});
   const [demoSquad, setDemoSquad] = useState<SquadDetail>(INITIAL_DEMO_SQUAD);
   const [squadCode, setSquadCode] = useState<string>(() => {
     if (typeof window === "undefined") return "";
@@ -290,6 +390,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       ? localStorage.getItem("wc-member-name") ?? ""
       : "",
   );
+  useEffect(() => {
+    try {
+      localStorage.setItem("wc-member-name", myName);
+    } catch {}
+  }, [myName]);
 
   const [savedMastered, setSavedMastered] = useState<Set<string>>(() =>
     loadSavedMasteredSet(),
@@ -298,76 +403,105 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     buildDemoMasteredSet(),
   );
 
-  const hijriDate = useMemo(() => formatHijriFull(moonOffset), [moonOffset]);
-  const hijriShortDate = useMemo(
-    () => formatHijriShort(moonOffset),
-    [moonOffset],
-  );
+  useEffect(() => {
+    const refresh = () => setClockDay(todayIsoForOffset(0));
+    const intervalId = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
 
+  const hijriDate = useMemo(() => formatHijriFull(moonOffset), [moonOffset, clockDay]);
+  const hijriShortDate = useMemo(() => formatHijriShort(moonOffset), [moonOffset, clockDay]);
+  const todayKey = clockDay;
+  const goalCount = readingLog[todayKey]?.[goal.unit]?.length ?? 0;
+  const goalPercent = Math.min(100, Math.round(goalCount / goal.target * 100));
+  const hasReachedGoal = goalCount >= goal.target;
   const activeWirdLog = useMemo(() => {
-    const base = demo
-      ? { ...buildDemoWirdLog(moonOffset), ...savedWirdLog }
-      : { ...savedWirdLog };
-    const todayKey = todayIsoForOffset(moonOffset);
-    if (wirdCompletedToday) base[todayKey] = "completed";
-    else if (paused) base[todayKey] = "paused";
-    return base;
-  }, [demo, moonOffset, savedWirdLog, wirdCompletedToday, paused]);
+    const log = demo ? { ...buildDemoWirdLog(0), ...demoWirdLog } : { ...savedWirdLog };
+    if (hasReachedGoal) log[todayKey] = "completed";
+    else if (paused && log[todayKey] !== "completed") log[todayKey] = "paused";
+    return log;
+  }, [demo, demoWirdLog, savedWirdLog, todayKey, hasReachedGoal, paused]);
+  const wirdCompletedToday = activeWirdLog[todayKey] === "completed";
+  const completedParas = useMemo(() =>
+    [...new Set(Object.values(readingLog).flatMap((day) => day.para ?? []))], [readingLog]);
 
-  const setWirdCompletedToday = useCallback(
-    (v: boolean) => {
-      setWirdCompletedTodayState(v);
-      if (v) {
-        const key = todayIsoForOffset(moonOffset);
-        setSavedWirdLog((prev) => {
-          const next = { ...prev, [key]: "completed" as const };
-          try {
-            localStorage.setItem("wc-wird-log", JSON.stringify(next));
-          } catch {}
-          return next;
-        });
-      }
-    },
-    [moonOffset],
-  );
+  const markReading = useCallback((verseIds: number[], portions: ReadingPortion[]) => {
+    const updateLog = demo ? setDemoReading : setSavedReading;
+    const day = todayIsoForOffset(0);
+    setClockDay(day);
+    updateLog((previous) => recordReading(previous, day, verseIds, portions));
+  }, [demo]);
 
-  const setPaused = useCallback(
-    (p: boolean) => {
-      setPausedState(p);
-      if (p) {
-        const key = todayIsoForOffset(moonOffset);
-        setSavedWirdLog((prev) => {
-          const next = { ...prev, [key]: "paused" as const };
-          try {
-            localStorage.setItem("wc-wird-log", JSON.stringify(next));
-          } catch {}
-          return next;
-        });
-      }
-    },
-    [moonOffset],
-  );
+  const hasReadingToday = (readingLog[todayKey]?.ayah?.length ?? 0) > 0;
+  const { data: readingIndex } = useGetQuranReadingIndex({
+    query: { queryKey: getGetQuranReadingIndexQueryKey(), enabled: hasReadingToday, staleTime: Infinity },
+  });
+  useEffect(() => {
+    if (hasReadingToday && readingIndex) markReading([], readingIndex.portions);
+  }, [hasReadingToday, markReading, readingIndex, todayKey]);
+
+  const setPaused = (value: boolean) => {
+    const updatePause = demo ? setDemoPaused : setSavedPaused;
+    const updateLog = demo ? setDemoWirdLog : setSavedWirdLog;
+    updatePause(value);
+    updateLog((previous) => {
+      if (previous[todayKey] === "completed") return previous;
+      const next = { ...previous };
+      if (value) next[todayKey] = "paused";
+      else delete next[todayKey];
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    if (!hasReachedGoal && !paused) return;
+    const updateLog = demo ? setDemoWirdLog : setSavedWirdLog;
+    updateLog((previous) => {
+      const nextStatus = hasReachedGoal ? "completed" : "paused";
+      if (previous[todayKey] === "completed" || previous[todayKey] === nextStatus) return previous;
+      return { ...previous, [todayKey]: nextStatus };
+    });
+  }, [demo, hasReachedGoal, paused, todayKey]);
+
+  useEffect(() => {
+    try { localStorage.setItem("wc-wird-log-v2", JSON.stringify(savedWirdLog)); } catch {}
+  }, [savedWirdLog]);
+
+  useEffect(() => {
+    try { localStorage.setItem("wc-reading-log", JSON.stringify(savedReading)); } catch {}
+  }, [savedReading]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
     localStorage.setItem("wc-theme", theme);
   }, [theme]);
 
+  function startJudgeDemo() {
+    setDemoGoal(DEFAULT_GOAL);
+    setDemoReaderLocation(DEMO_READER_LOCATION);
+    setDemoSquad(INITIAL_DEMO_SQUAD);
+    setDemoMastered(buildDemoMasteredSet());
+    setDemoReading({});
+    setDemoWirdLog({});
+    setDemoPaused(false);
+    setDemo(true);
+  }
+
   useEffect(() => {
     localStorage.setItem("wc-demo", demo ? "1" : "0");
-    if (demo) {
-      setDemoSquad(INITIAL_DEMO_SQUAD);
-      setDemoMastered(buildDemoMasteredSet());
-    }
   }, [demo]);
 
   useEffect(() => {
-    localStorage.setItem("wc-commitment", commitment);
-  }, [commitment]);
+    localStorage.setItem("wc-goal", JSON.stringify(savedGoal));
+  }, [savedGoal]);
 
   useEffect(() => {
-    localStorage.setItem("wc-paused", paused ? "1" : "0");
-  }, [paused]);
+    localStorage.setItem("wc-paused", savedPaused ? "1" : "0");
+  }, [savedPaused]);
 
   useEffect(() => {
     if (typeof window === "undefined" || demo) return;
@@ -381,69 +515,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     }
     window.history.replaceState({}, "", url.toString());
   }, [squadCode, demo]);
-
-  const coverDemoFriend = useCallback((memberId: number) => {
-    setDemoSquad((prev) => {
-      const target = prev.members.find((m) => m.id === memberId);
-      if (!target || target.status !== "pending") return prev;
-      const nextRukus = Math.min(prev.totalRukus, prev.completedRukus + 1);
-      const nextPercent =
-        Math.round((nextRukus / prev.totalRukus) * 1000) / 10;
-      const updatedMembers = prev.members.map((m) =>
-        m.id === memberId
-          ? {
-              ...m,
-              status: "covered" as const,
-              coveredBy: "Ali",
-              completedTodayAt: "Just now",
-            }
-          : m,
-      );
-      const allAccountedFor = updatedMembers.every(
-        (m) => m.status !== "pending",
-      );
-      return {
-        ...prev,
-        completedRukus: nextRukus,
-        khatamPercent: nextPercent,
-        streakDays: allAccountedFor ? prev.streakDays + 1 : prev.streakDays,
-        members: updatedMembers,
-      };
-    });
-  }, []);
-
-  const addDemoMember = useCallback((rawName: string) => {
-    const clean = rawName.replace(/<[^>]*>/g, "").trim().slice(0, 24);
-    if (!clean) return;
-    setDemoSquad((prev) => {
-      if (prev.members.length >= 30) return prev;
-      if (
-        prev.members.some(
-          (m) => m.name.toLowerCase() === clean.toLowerCase(),
-        )
-      ) {
-        return prev;
-      }
-      const nextId =
-        prev.members.reduce((max, m) => Math.max(max, m.id), 0) + 1;
-      return {
-        ...prev,
-        members: [
-          ...prev.members,
-          {
-            id: nextId,
-            name: clean,
-            initials: makeInitials(clean),
-            status: "pending",
-            coveredBy: null,
-            completedTodayAt: null,
-            rukusReadToday: 0,
-            isHost: false,
-          },
-        ],
-      };
-    });
-  }, []);
 
   const masteredSet = demo ? demoMastered : savedMastered;
 
@@ -490,42 +561,42 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     [demo],
   );
 
-  const totalSalahMastered = useMemo(() => {
-    return PRAYER_DECK.reduce((sum, surah) => {
-      const prefix = `${surah.id}:`;
-      let count = 0;
-      masteredSet.forEach((k) => {
-        if (k.startsWith(prefix)) count++;
-      });
-      return sum + Math.min(surah.wordCount, count);
-    }, 0);
-  }, [masteredSet]);
+  const totalSalahMastered = useMemo(() => PRAYER_DECK.reduce((total, surah) =>
+    total + countMasteredWords(surah.id, surah.coreWordCount ?? surah.wordCount, masteredSet), 0), [masteredSet]);
 
   const overallSalahPercent = Math.round(
-    (totalSalahMastered / TOTAL_PRAYER_DECK_WORDS) * 100,
+    (totalSalahMastered / TOTAL_CORE_PRAYER_WORDS) * 100,
   );
 
   return (
     <Ctx.Provider
       value={{
+        profileName,
+        setProfileName,
         theme,
         toggleTheme: () => setTheme((t) => (t === "dark" ? "light" : "dark")),
         demo,
-        toggleDemo: () => setDemo((d) => !d),
+        toggleDemo: () => {
+          if (demo) setDemo(false);
+          else startJudgeDemo();
+        },
+        startJudgeDemo,
         activeTab,
         setActiveTab,
-        commitment,
-        setCommitment,
+        goal,
+        setGoal,
+        goalCount,
+        goalPercent,
+        readingLog,
+        todayKey,
+        completedParas,
+        markReading,
+        readerLocation,
+        openReader,
+        saveReaderAyah,
         paused,
         setPaused,
         wirdCompletedToday,
-        setWirdCompletedToday,
-        activeChapterId,
-        setActiveChapterId,
-        activeRukuNumber,
-        setActiveRukuNumber,
-        activePageNumber,
-        setActivePageNumber,
         goalSheetOpen,
         setGoalSheetOpen,
         milestonesVaultOpen,
@@ -541,8 +612,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         hijriShortDate,
         activeWirdLog,
         demoSquad,
-        coverDemoFriend,
-        addDemoMember,
+        setDemoSquad,
         squadCode,
         setSquadCode,
         myName,

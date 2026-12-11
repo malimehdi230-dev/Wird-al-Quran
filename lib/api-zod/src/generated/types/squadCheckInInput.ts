@@ -12,6 +12,11 @@ export interface SquadCheckInInput {
   status: SquadCheckInInputStatus;
   /**
      * @minimum 0
+     * @maximum 200
+     */
+  unitsRead?: number;
+  /**
+     * @minimum 0
      * @maximum 5
      */
   rukusDelta?: number;

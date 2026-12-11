@@ -11,10 +11,14 @@ const ARABIC = "'Amiri', Georgia, serif";
 function Frame({
   bg,
   color,
+  readerName,
+  demo,
   children,
 }: {
   bg: string;
   color: string;
+  readerName: string;
+  demo: boolean;
   children: ReactNode;
 }) {
   return (
@@ -31,6 +35,15 @@ function Frame({
       }}
     >
       {children}
+      {(readerName || demo) && (
+        <div dir="auto" style={{
+          position: "absolute", bottom: 34, left: 64, right: 64,
+          textAlign: "center", fontFamily: SANS, fontWeight: 600, fontSize: 18,
+          lineHeight: "22px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+        }}>
+          {[demo ? "Demo preview" : "", readerName].filter(Boolean).join(" · ")}
+        </div>
+      )}
     </div>
   );
 }
@@ -53,7 +66,7 @@ function DailyCard({ d }: { d: MilestoneCardData }) {
     </g>
   );
   return (
-    <Frame bg="#F9F7F2" color="#181A18">
+    <Frame bg="#F9F7F2" color="#181A18" readerName={d.readerName} demo={d.demo}>
       <svg width={540} height={960} style={{ position: "absolute", inset: 0 }}>
         <rect x="26" y="26" width="488" height="908" fill="none" stroke={pine} strokeWidth="1" />
         {tick("translate(38,38)")}
@@ -100,9 +113,7 @@ function DailyCard({ d }: { d: MilestoneCardData }) {
             {d.dailyCompleted ? `Day ${d.dayNumber} · Daily Wird` : "Today's Wird"}
           </h2>
           <p style={{ margin: "18px 0 0", fontSize: 15, color: "rgba(24,26,24,0.64)" }}>
-            {d.dailyCompleted
-              ? `Today's portion complete · ${d.commitmentLabel}`
-              : `Your daily portion · ${d.commitmentLabel}`}
+            {d.dailyProgress}
           </p>
         </div>
 
@@ -132,12 +143,12 @@ function WeeklyCard({ d }: { d: MilestoneCardData }) {
   const brass = "#C6923A";
   const ivory = "#F9F7F2";
   const metrics = [
-    { v: String(d.weekCompleted), l: "Days" },
-    { v: String(d.weekUnits), l: d.unitsLabel },
-    { v: `${d.weekKeptPercent}%`, l: "Kept" },
+    { v: String(d.weekCompleted), l: "Goal days" },
+    { v: d.weekUnits === null ? "—" : String(d.weekUnits), l: `${d.unitsLabel} logged` },
+    { v: d.weekKeptPercent === null ? "—" : `${d.weekKeptPercent}%`, l: "Goals kept" },
   ];
   return (
-    <Frame bg="#0E3F32" color={ivory}>
+    <Frame bg="#0E3F32" color={ivory} readerName={d.readerName} demo={d.demo}>
       <svg width={540} height={960} style={{ position: "absolute", inset: 0, opacity: 0.05 }}>
         <defs>
           <pattern id="t2-lattice" width="48" height="48" patternUnits="userSpaceOnUse">
@@ -156,7 +167,7 @@ function WeeklyCard({ d }: { d: MilestoneCardData }) {
         }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid rgba(249,247,242,0.16)", paddingBottom: 18 }}>
-          <span style={kicker("rgba(249,247,242,0.72)")}>Wird Wrapped · Week</span>
+          <span style={kicker("rgba(249,247,242,0.72)")}>Last 7 days</span>
           <span style={kicker("#D6AE68", { letterSpacing: "0.14em" })}>{d.hijriDate}</span>
         </div>
 
@@ -190,7 +201,7 @@ function WeeklyCard({ d }: { d: MilestoneCardData }) {
                     background: day.lit
                       ? "linear-gradient(180deg, #E2BC72 0%, #C6923A 100%)"
                       : "rgba(249,247,242,0.08)",
-                    border: day.lit ? "1px solid rgba(255,230,170,0.45)" : "1px solid rgba(249,247,242,0.14)",
+                    border: day.lit ? "1px solid rgba(255,230,170,0.45)" : day.paused ? "1px dashed rgba(255,230,170,0.55)" : "1px solid rgba(249,247,242,0.14)",
                     boxShadow: day.lit ? "0 0 22px rgba(198,146,58,0.28)" : "none",
                   }}
                 />
@@ -203,7 +214,7 @@ function WeeklyCard({ d }: { d: MilestoneCardData }) {
         </div>
 
         {/* Wrapped metrics */}
-        <div style={{ marginTop: 56, display: "flex", borderTop: `1px solid ${brass}`, borderBottom: `1px solid ${brass}` }}>
+          <div data-testid="weekly-card-metrics" style={{ marginTop: 56, display: "flex", borderTop: `1px solid ${brass}`, borderBottom: `1px solid ${brass}` }}>
           {metrics.map((m, i) => (
             <div
               key={m.l}
@@ -223,7 +234,7 @@ function WeeklyCard({ d }: { d: MilestoneCardData }) {
         <div style={{ marginTop: "auto", display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
           <span style={{ fontFamily: SERIF, fontSize: 24 }}>Wird al-Quran</span>
           <span style={kicker("rgba(249,247,242,0.6)", { fontSize: 10, letterSpacing: "0.16em" })}>
-            {d.commitmentLabel} · every day
+            Current goal · {d.commitmentLabel}
           </span>
         </div>
       </div>
@@ -234,6 +245,7 @@ function WeeklyCard({ d }: { d: MilestoneCardData }) {
 /* ───────────── TIER 3 · MONTHLY ISTIQAMAH · Obsidian & Gold ───────────── */
 function MonthlyCard({ d }: { d: MilestoneCardData }) {
   const gold = "#D4AF37";
+  const completedDays = d.monthDots.filter(Boolean).length;
   const cx = 270;
   const cy = 420;
   const r = 180;
@@ -242,7 +254,7 @@ function MonthlyCard({ d }: { d: MilestoneCardData }) {
     return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a), lit };
   });
   return (
-    <Frame bg="#0B100E" color="#EFE6CF">
+    <Frame bg="#0B100E" color="#EFE6CF" readerName={d.readerName} demo={d.demo}>
       <svg width={540} height={960} style={{ position: "absolute", inset: 0 }}>
         <defs>
           <radialGradient id="t3-glow">
@@ -309,7 +321,7 @@ function MonthlyCard({ d }: { d: MilestoneCardData }) {
             textShadow: "0 1px 0 rgba(0,0,0,0.7), 0 -1px 0 rgba(255,236,170,0.22)",
           }}
         >
-          {d.monthDots.filter(Boolean).length >= 30 ? (
+          {completedDays === 30 ? (
             <>
               30 Days of
               <br />
@@ -320,13 +332,13 @@ function MonthlyCard({ d }: { d: MilestoneCardData }) {
               Istiqamah
               <br />
               <span style={{ fontSize: 43 }}>
-                {d.monthDots.filter(Boolean).length} of 30 days
+                {completedDays} of 30 days
               </span>
             </>
           )}
         </h2>
         <p style={{ margin: "22px 0 0", fontSize: 15, lineHeight: 1.6, color: "rgba(239,230,207,0.7)", maxWidth: 360 }}>
-          A full month of returning to the Quran, every single day.
+          Daily reading goals met in the last 30 days.
         </p>
 
         {/* Hijri month stamp */}
@@ -361,8 +373,9 @@ function MonthlyCard({ d }: { d: MilestoneCardData }) {
 function JuzCard({ d }: { d: MilestoneCardData }) {
   const c = 270;
   const sq = 118;
+  const completed = d.completedParas.includes(d.juzNumber);
   return (
-    <Frame bg="#072720" color="#F3EBD7">
+    <Frame bg="#072720" color="#F3EBD7" readerName={d.readerName} demo={d.demo}>
       <svg width={540} height={960} style={{ position: "absolute", inset: 0 }}>
         <defs>
           <linearGradient id="t4-gold" x1="0" y1="0" x2="1" y2="1">
@@ -415,7 +428,7 @@ function JuzCard({ d }: { d: MilestoneCardData }) {
 
       <div style={{ position: "absolute", top: 70, left: 0, right: 0, textAlign: "center" }}>
         <span style={kicker("rgba(243,235,215,0.62)")}>
-          {d.juzCompletedCount >= d.juzNumber
+          {completed
             ? "Tier IV · Para Complete"
             : "Tier IV · Para Progress"}
         </span>
@@ -441,9 +454,9 @@ function JuzCard({ d }: { d: MilestoneCardData }) {
 
       <div style={{ position: "absolute", top: 590, left: 48, right: 48, textAlign: "center" }}>
         <h2 style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 54, lineHeight: 1.05, margin: 0 }}>
-          {d.juzCompletedCount >= d.juzNumber
-            ? `Juz ${d.juzNumber} Complete`
-            : `Juz ${d.juzNumber} Progress`}
+          {completed
+            ? `Para ${d.juzNumber} complete`
+            : `Para ${d.juzNumber} in progress`}
         </h2>
         <p style={{ margin: "12px 0 0", fontFamily: SERIF, fontStyle: "italic", fontSize: 26, color: "#D9B866" }}>
           {d.juzName}
@@ -455,7 +468,7 @@ function JuzCard({ d }: { d: MilestoneCardData }) {
         <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 12 }}>
           <span style={kicker("rgba(243,235,215,0.6)", { fontSize: 10 })}>Khatam Journey</span>
           <span style={kicker("#D9B866", { fontSize: 10, letterSpacing: "0.16em" })}>
-            {d.juzCompletedCount} / 30 Paras
+            {d.completedParas.length} / 30 Paras
           </span>
         </div>
         <div style={{ display: "flex", gap: 3 }}>
@@ -467,7 +480,7 @@ function JuzCard({ d }: { d: MilestoneCardData }) {
                 height: 10,
                 borderRadius: 2,
                 background:
-                  i < d.juzCompletedCount
+                  d.completedParas.includes(i + 1)
                     ? "linear-gradient(180deg, #F1D58A, #B88A34)"
                     : "rgba(243,235,215,0.10)",
               }}
@@ -505,8 +518,9 @@ function CornerFiligree({ transform }: { transform: string }) {
 function KhatamCard({ d }: { d: MilestoneCardData }) {
   const ring = 190;
   const segR = 82;
+  const completed = d.completedParas.length;
   return (
-    <Frame bg="linear-gradient(180deg, #071A15 0%, #040B09 100%)" color="#F3EAD2">
+    <Frame bg="linear-gradient(180deg, #071A15 0%, #040B09 100%)" color="#F3EAD2" readerName={d.readerName} demo={d.demo}>
       {/* soft radial gold light */}
       <div
         style={{
@@ -557,7 +571,7 @@ function KhatamCard({ d }: { d: MilestoneCardData }) {
         ))}
         <line x1="72" y1="880" x2="468" y2="880" stroke="url(#t5-gold)" strokeWidth="0.6" opacity="0.6" />
 
-        {/* 30/30 illuminated ring */}
+        {/* Each illuminated segment represents a completed Para. */}
         <g transform={`translate(270, ${540})`}>
           {Array.from({ length: 30 }, (_, i) => {
             const gap = 0.035;
@@ -573,7 +587,7 @@ function KhatamCard({ d }: { d: MilestoneCardData }) {
                 d={`M ${x0} ${y0} A ${segR} ${segR} 0 0 1 ${x1} ${y1}`}
                 fill="none"
                 stroke={
-                  i < d.khatamCompletedCount
+                  d.completedParas.includes(i + 1)
                     ? "url(#t5-gold)"
                     : "rgba(243,234,210,0.12)"
                 }
@@ -606,7 +620,7 @@ function KhatamCard({ d }: { d: MilestoneCardData }) {
           خَتْمُ القُرْآنِ الكَرِيم
         </p>
         <h2 style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 40, lineHeight: 1.08, margin: "8px 0 0", color: "#F3EAD2" }}>
-          {d.khatamCompletedCount >= 30
+          {completed === 30
             ? "Khatam al-Quran Complete"
             : "Khatam al-Quran"}
         </h2>
@@ -626,7 +640,7 @@ function KhatamCard({ d }: { d: MilestoneCardData }) {
         }}
       >
         <span style={{ fontFamily: SERIF, fontSize: 50, lineHeight: 1, color: "#F4DC92" }}>
-          {d.khatamCompletedCount}/30
+          {completed}/30
         </span>
         <span style={kicker("rgba(243,234,210,0.6)", { fontSize: 9, marginTop: 4, letterSpacing: "0.24em" })}>Paras</span>
       </div>
@@ -637,7 +651,7 @@ function KhatamCard({ d }: { d: MilestoneCardData }) {
         </p>
         <div style={{ width: 36, height: 1, background: "#C9A04A", margin: "22px auto" }} />
         <span style={kicker("#E5C158", { fontSize: 10, letterSpacing: "0.2em" })}>
-          {d.khatamCompletedCount >= 30 ? "Completed" : "In progress"} · {d.hijriDate}
+          {completed === 30 ? "Completed" : "In progress"} · {d.hijriDate}
         </span>
         <div style={{ fontFamily: SERIF, fontSize: 22, marginTop: 30, color: "#F3EAD2" }}>Wird al-Quran</div>
       </div>

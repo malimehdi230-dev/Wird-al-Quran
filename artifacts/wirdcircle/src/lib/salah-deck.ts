@@ -5,6 +5,7 @@ export interface PrayerSurahMeta {
   translatedName: string;
   versesCount: number;
   wordCount: number;
+  coreWordCount?: number;
   demoMasteredCount: number;
 }
 
@@ -43,6 +44,7 @@ export const PRAYER_DECK: PrayerSurahMeta[] = [
     translatedName: "The Daybreak",
     versesCount: 5,
     wordCount: 23,
+    coreWordCount: 13, // First three ayahs
     demoMasteredCount: 15,
   },
   {
@@ -52,17 +54,26 @@ export const PRAYER_DECK: PrayerSurahMeta[] = [
     translatedName: "Mankind",
     versesCount: 6,
     wordCount: 20,
+    coreWordCount: 8, // First three ayahs
     demoMasteredCount: 14,
   },
 ];
 
-export const TOTAL_PRAYER_DECK_WORDS = PRAYER_DECK.reduce(
-  (sum, s) => sum + s.wordCount,
+export const TOTAL_CORE_PRAYER_WORDS = PRAYER_DECK.reduce(
+  (sum, surah) => sum + (surah.coreWordCount ?? surah.wordCount),
   0,
-); // 97 words; demo seed = 66/97 = 68%
+);
 
 export function makeWordKey(chapterId: number, wordIndex: number): string {
   return `${chapterId}:${wordIndex}`;
+}
+
+export function countMasteredWords(chapterId: number, wordCount: number, mastered: Set<string>): number {
+  let count = 0;
+  for (let index = 0; index < wordCount; index++) {
+    if (mastered.has(makeWordKey(chapterId, index))) count++;
+  }
+  return count;
 }
 
 export function buildDemoMasteredSet(): Set<string> {

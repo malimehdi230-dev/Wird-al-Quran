@@ -5,6 +5,8 @@
  * API specification for Wird al-Quran
  * OpenAPI spec version: 0.1.0
  */
+import type { ReadingGoal } from './readingGoal';
+import type { SquadCreateInputGoalMode } from './squadCreateInputGoalMode';
 
 export interface SquadCreateInput {
   /**
@@ -17,4 +19,6 @@ export interface SquadCreateInput {
      * @maxLength 24
      */
   memberName: string;
+  goalMode?: SquadCreateInputGoalMode;
+  goal?: ReadingGoal;
 }

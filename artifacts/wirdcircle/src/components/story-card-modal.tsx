@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { toBlob } from "html-to-image";
+import { AppSheet } from "@/components/app-sheet";
 import {
-  Check,
-  Copy,
-  Download,
-  Lock,
-  MessageCircle,
-  Share2,
-  X,
-} from "lucide-react";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { circleProgress } from "@/lib/circle-progress";
+import { GOAL_UNITS, goalProgressText } from "@/lib/wird-goal";
+import { TOTAL_CORE_PRAYER_WORDS } from "@/lib/salah-deck";
+import { Check, Copy, Download, MessageCircle, Share2 } from "lucide-react";
 import {
   useGetQuranChapter,
   useGetSquad,
@@ -18,18 +19,16 @@ import {
   type QuranVerse,
 } from "@workspace/api-client-react";
 import { useAppState } from "@/lib/app-state";
-import { PRAYER_DECK } from "@/lib/salah-deck";
 import { cn } from "@/lib/utils";
 import {
   MILESTONE_META,
-  MILESTONE_ORDER,
   useMilestones,
   type MilestoneTier,
 } from "@/lib/milestones";
 import { MilestoneCardCanvas } from "@/components/milestone-cards";
 
 export type StoryCardTheme = "emerald" | "obsidian" | "alabaster";
-export type ShareCardMode = "habit" | "circle" | "salah" | "ayah" | "milestone";
+export type ShareCardMode = "streak" | "circle" | "salah" | "ayah";
 
 interface ThemePalette {
   id: StoryCardTheme;
@@ -48,7 +47,7 @@ interface ThemePalette {
 const THEMES: Record<StoryCardTheme, ThemePalette> = {
   emerald: {
     id: "emerald",
-    label: "Pine Emerald",
+    label: "Pine",
     bg: "#0E3F32",
     surface: "#124B3C",
     ink: "#F9F7F2",
@@ -88,7 +87,7 @@ const THEMES: Record<StoryCardTheme, ThemePalette> = {
 };
 
 export type StoryCardPayload =
-  | { kind: "habit" }
+  | { kind: "streak" }
   | { kind: "circle" }
   | { kind: "milestone"; tier: MilestoneTier; celebrate?: boolean }
   | {
@@ -101,27 +100,35 @@ export type StoryCardPayload =
       kind: "salah";
       surahName: string;
       surahNameArabic: string;
-      percent: number;
+      wordsMastered: number;
+      wordsTotal: number;
     };
 
 interface CardRenderData {
   mode: ShareCardMode;
   theme: ThemePalette;
-  // Mode A: Habit
+  readerName: string;
+  demo: boolean;
   streakDays: number;
-  habitCompleted: boolean;
-  commitmentText: string;
+  bestStreak: number;
+  recentWeek: Array<{ label: string; lit: boolean; paused: boolean }>;
+  dailyProgress: string;
+  hijriDate: string;
   // Mode B: Circle
   circleName: string;
   circlePercent: number;
-  circleRukus: number;
-  circleTotalRukus: number;
+  circleCount: number;
+  circleTarget: number;
+  circleUnit: string;
+  circleIsDaily: boolean;
   circleCode: string;
   circleMemberCount: number;
   // Mode C: SalahXP
   salahSurahName: string;
   salahSurahArabic: string;
   salahPercent: number;
+  salahWordsMastered: number;
+  salahWordsTotal: number;
   // Mode D: Ayah
   ayahSurahName: string;
   selectedVerse?: QuranVerse;
@@ -140,14 +147,14 @@ function ShareCardCanvas({ data }: { data: CardRenderData }) {
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringPercent =
     mode === "circle"
-      ? Math.min(100, Math.max(0, Math.round(data.circlePercent)))
+      ? data.circlePercent
       : Math.min(100, Math.max(0, Math.round(data.salahPercent)));
   const ringOffset =
     ringCircumference - (ringPercent / 100) * ringCircumference;
 
   const topLeftLabel =
-    mode === "habit"
-      ? "Daily Quran Habit"
+    mode === "streak"
+      ? "Quran reading log"
       : mode === "circle"
         ? "Khatam Circle"
         : mode === "salah"
@@ -155,14 +162,14 @@ function ShareCardCanvas({ data }: { data: CardRenderData }) {
           : "Ayah Reflection";
 
   const topRightLabel =
-    mode === "habit"
-      ? data.habitCompleted
-        ? `${data.streakDays}-Day Streak`
-        : "Daily Wird"
+    mode === "streak"
+      ? data.hijriDate
       : mode === "circle"
         ? `${data.circleMemberCount} Members`
         : mode === "salah"
-          ? `Surah ${data.salahSurahName}`
+          ? data.salahSurahName
+            ? "Surah " + data.salahSurahName
+            : "Core prayer words"
           : `${data.ayahSurahName} · ${data.selectedVerse?.verseKey ?? ""}`;
 
   return (
@@ -201,7 +208,7 @@ function ShareCardCanvas({ data }: { data: CardRenderData }) {
             color: theme.muted,
           }}
         >
-          {topLeftLabel}
+          {data.demo ? `Demo · ${topLeftLabel}` : topLeftLabel}
         </span>
         <span
           style={{
@@ -216,70 +223,132 @@ function ShareCardCanvas({ data }: { data: CardRenderData }) {
         </span>
       </div>
 
-      {/* MODE A: DAILY HABIT / STREAK */}
-      {mode === "habit" && (
+      {mode === "streak" && (
         <div
           style={{
             display: "flex",
             flexDirection: "column",
-            gap: 28,
-            marginTop: "auto",
-            marginBottom: "auto",
+            alignItems: "center",
+            textAlign: "center",
+            gap: 30,
+            margin: "auto 0",
           }}
         >
-          <div
-            style={{
-              display: "inline-flex",
-              alignSelf: "flex-start",
-              border: `1px solid ${theme.border}`,
-              backgroundColor: theme.surface,
-              borderRadius: 999,
-              padding: "8px 16px",
-              fontSize: 12,
-              letterSpacing: "0.12em",
-              textTransform: "uppercase",
-              color: theme.accent,
-            }}
-          >
-            {data.habitCompleted
-              ? `${data.streakDays}-Day Consistent Wird · ${data.commitmentText}`
-              : `Today's Wird · ${data.commitmentText}`}
+          {data.readerName && (
+            <div
+              dir="auto"
+              style={{
+                fontFamily: "'Instrument Serif', 'Amiri', Georgia, serif",
+                fontSize: 44,
+                lineHeight: 1.12,
+                maxWidth: "100%",
+                overflowWrap: "anywhere",
+                color: theme.ink,
+              }}
+            >
+              {data.readerName}
+            </div>
+          )}
+          <div>
+            <div
+              style={{
+                fontFamily: "'Instrument Serif', Georgia, serif",
+                fontSize: 158,
+                lineHeight: 0.85,
+                fontWeight: 400,
+                fontVariantNumeric: "lining-nums tabular-nums",
+                color: theme.ink,
+              }}
+            >
+              {data.streakDays}
+            </div>
+            <h2
+              style={{
+                margin: "20px 0 0",
+                fontFamily: "'Instrument Serif', Georgia, serif",
+                fontWeight: 400,
+                fontSize: 40,
+                lineHeight: 1.1,
+                color: theme.ink,
+              }}
+            >
+              {data.streakDays === 1
+                ? "Day of Quran reading"
+                : "Days of Quran reading"}
+            </h2>
+            <p style={{ margin: "10px 0 0", fontSize: 17, color: theme.muted }}>
+              {data.streakDays > 0
+                ? "Current streak"
+                : "Ready to start a streak"}
+            </p>
           </div>
 
-          <h2
-            style={{
-              fontFamily: "'Instrument Serif', Georgia, serif",
-              fontSize: 44,
-              lineHeight: 1.18,
-              fontWeight: 400,
-              margin: 0,
-              color: theme.ink,
-            }}
-          >
-            {data.habitCompleted
-              ? "“The most beloved deeds to Allah are the most consistent, even if small.”"
-              : "A small, steady portion. Begin where you are, and return again tomorrow."}
-          </h2>
-
           <div
             style={{
-              height: 1,
-              width: 72,
-              backgroundColor: theme.accent,
+              alignSelf: "stretch",
+              border: `1px solid ${theme.border}`,
+              borderRadius: 24,
+              backgroundColor: theme.surface,
+              padding: "23px 22px",
             }}
-          />
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "baseline",
+                gap: 12,
+                marginBottom: 19,
+                fontSize: 16,
+                color: theme.muted,
+              }}
+            >
+              <span>Last 7 days</span>
+              <span style={{ color: theme.ink, fontWeight: 700 }}>
+                Best streak · {data.bestStreak}{" "}
+                {data.bestStreak === 1 ? "day" : "days"}
+              </span>
+            </div>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(7, 1fr)",
+                gap: 6,
+              }}
+            >
+              {data.recentWeek.map(({ label, lit, paused }, index) => (
+                <div
+                  key={index}
+                  style={{ display: "grid", justifyItems: "center", gap: 8 }}
+                >
+                  <span
+                    style={{
+                      display: "block",
+                      width: 22,
+                      height: 22,
+                      boxSizing: "border-box",
+                      borderRadius: "50%",
+                      border: `1px ${paused && !lit ? "dashed" : "solid"} ${lit || paused ? theme.ringStroke : theme.border}`,
+                      backgroundColor: lit ? theme.ringStroke : "transparent",
+                    }}
+                  />
+                  <span style={{ fontSize: 13, color: theme.muted }}>
+                    {label}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
 
           <p
             style={{
-              fontSize: 14,
-              lineHeight: 1.65,
-              color: theme.muted,
               margin: 0,
+              fontSize: 16,
+              fontWeight: 600,
+              color: theme.muted,
             }}
           >
-            {data.habitCompleted
-              ? "Sahih al-Bukhari · Quiet daily presence with the Quran — a few minutes every day beats a rushed sprint once a year."
-              : "Quiet daily presence with the Quran · Wird al-Quran"}
+            {data.dailyProgress}
           </p>
         </div>
       )}
@@ -339,7 +408,7 @@ function ShareCardCanvas({ data }: { data: CardRenderData }) {
                 fill="none"
                 stroke={theme.ringStroke}
                 strokeWidth={ringStroke}
-                strokeLinecap="round"
+                strokeLinecap={ringPercent ? "round" : "butt"}
                 strokeDasharray={ringCircumference}
                 strokeDashoffset={ringOffset}
               />
@@ -373,7 +442,7 @@ function ShareCardCanvas({ data }: { data: CardRenderData }) {
                   color: theme.muted,
                 }}
               >
-                Khatam
+                {data.circleIsDaily ? "Daily goal" : "Khatam"}
               </span>
             </div>
           </div>
@@ -389,7 +458,10 @@ function ShareCardCanvas({ data }: { data: CardRenderData }) {
               maxWidth: 420,
             }}
           >
-            Our Khatam Circle reached {ringPercent}% together.
+            {data.circleIsDaily
+              ? "Our shared daily reading"
+              : "Our Khatam Circle"}{" "}
+            reached {ringPercent}% together.
           </h2>
 
           <p
@@ -400,8 +472,9 @@ function ShareCardCanvas({ data }: { data: CardRenderData }) {
               margin: 0,
             }}
           >
-            {data.circleRukus} of {data.circleTotalRukus} Rukus read together ·
-            Jump in and read your daily portion with us.
+            {data.circleCount} of {data.circleTarget}{" "}
+            {data.circleUnit.toLowerCase()} read together · Jump in and read
+            your daily portion with us.
           </p>
 
           <div
@@ -498,7 +571,7 @@ function ShareCardCanvas({ data }: { data: CardRenderData }) {
                 fill="none"
                 stroke={theme.ringStroke}
                 strokeWidth={ringStroke}
-                strokeLinecap="round"
+                strokeLinecap={ringPercent ? "round" : "butt"}
                 strokeDasharray={ringCircumference}
                 strokeDashoffset={ringOffset}
               />
@@ -532,7 +605,7 @@ function ShareCardCanvas({ data }: { data: CardRenderData }) {
                   color: theme.muted,
                 }}
               >
-                Understood
+                Words mastered
               </span>
             </div>
           </div>
@@ -548,8 +621,7 @@ function ShareCardCanvas({ data }: { data: CardRenderData }) {
               color: theme.ink,
             }}
           >
-            I now understand {ringPercent}% of Surah {data.salahSurahName} in
-            Salah.
+            {data.salahWordsMastered} of {data.salahWordsTotal} words mastered
           </h2>
 
           <p
@@ -561,7 +633,9 @@ function ShareCardCanvas({ data }: { data: CardRenderData }) {
               margin: 0,
             }}
           >
-            Learning the words we stand with every day — quietly, word by word.
+            {data.salahSurahName
+              ? `Surah ${data.salahSurahName}`
+              : "Core Salah vocabulary"}
           </p>
         </div>
       )}
@@ -680,7 +754,13 @@ function ShareCardCanvas({ data }: { data: CardRenderData }) {
             textAlign: "right",
           }}
         >
-          Build your daily habit · Wird al-Quran
+          {mode === "salah" && data.readerName ? (
+            <bdi>{data.readerName}</bdi>
+          ) : mode === "streak" ? (
+            "Daily Quran habit"
+          ) : (
+            "Build your daily habit"
+          )}
         </span>
       </div>
     </div>
@@ -688,11 +768,10 @@ function ShareCardCanvas({ data }: { data: CardRenderData }) {
 }
 
 const MODE_TABS: Array<{ id: ShareCardMode; label: string }> = [
-  { id: "habit", label: "Daily Habit" },
+  { id: "streak", label: "Streak" },
   { id: "circle", label: "Circle" },
   { id: "salah", label: "SalahXP" },
   { id: "ayah", label: "Ayah" },
-  { id: "milestone", label: "Milestones" },
 ];
 
 interface StoryCardModalProps {
@@ -701,20 +780,33 @@ interface StoryCardModalProps {
   payload: StoryCardPayload | null;
 }
 
-export function StoryCardModal({ open, onClose, payload }: StoryCardModalProps) {
+export function StoryCardModal({
+  open,
+  onClose,
+  payload,
+}: StoryCardModalProps) {
   const {
     demo,
-    commitment,
+    goal,
+    goalCount,
+    profileName,
+    setGoalSheetOpen,
     demoSquad,
     squadCode,
-    overallSalahPercent,
+    totalSalahMastered,
   } = useAppState();
   const milestones = useMilestones();
+  const milestone = payload?.kind === "milestone" ? payload : null;
+  const initialMode =
+    payload && payload.kind !== "milestone" ? payload.kind : "streak";
+  const initialVerse =
+    payload?.kind === "ayah" ? payload.initialVerseId : undefined;
 
   const exportRef = useRef<HTMLDivElement | null>(null);
-  const [mode, setMode] = useState<ShareCardMode>(payload?.kind ?? "habit");
+  const captionRef = useRef<HTMLDetailsElement | null>(null);
+  const [includeName, setIncludeName] = useState(true);
+  const [mode, setMode] = useState<ShareCardMode>(initialMode);
   const [themeId, setThemeId] = useState<StoryCardTheme>("emerald");
-  const [milestoneTier, setMilestoneTier] = useState<MilestoneTier>("daily");
   const [selectedVerseId, setSelectedVerseId] = useState<number | undefined>(
     undefined,
   );
@@ -726,155 +818,169 @@ export function StoryCardModal({ open, onClose, payload }: StoryCardModalProps) 
   const [copiedCaption, setCopiedCaption] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
-  // Sync mode whenever the modal opens with a new payload
-  useEffect(() => {
-    if (open && payload) {
-      setMode(payload.kind);
-      if (payload.kind === "ayah") {
-        setSelectedVerseId(payload.initialVerseId);
-      }
-      if (payload.kind === "milestone") {
-        setMilestoneTier(payload.tier);
-      }
-      setExportError(null);
-    }
-  }, [open, payload]);
-
-  // Lock background scroll & support Escape to close
   useEffect(() => {
     if (!open) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [open, onClose]);
+    setMode(initialMode);
+    setSelectedVerseId(initialVerse);
+    setIncludeName(true);
+    setExportError(null);
+    setCopiedCaption(false);
+    setSavedToast(false);
+  }, [open, initialMode, initialVerse]);
 
   const liveSquadQ = useGetSquad(squadCode, {
     query: {
-      enabled: open && !demo && squadCode.length >= 6,
+      enabled: open && !milestone && !demo && squadCode.length >= 6,
       queryKey: getGetSquadQueryKey(squadCode),
       retry: false,
     },
   });
 
-  const fallbackFatihahQ = useGetQuranChapter(1, {
+  const fallbackFatihahQ = useGetQuranChapter(1, undefined, {
     query: {
-      enabled: open && payload?.kind !== "ayah",
+      enabled: open && !milestone && payload?.kind !== "ayah",
       queryKey: getGetQuranChapterQueryKey(1),
     },
   });
 
   if (!open || !payload) return null;
 
-  const activeSquad = demo
-    ? demoSquad
-    : liveSquadQ.data ?? {
-        ...demoSquad,
-        name: "Your Khatam Circle",
-        code: "",
-        streakDays: 0,
-        completedRukus: 0,
-        totalRukus: 556,
-        khatamPercent: 0,
-        members: [],
-      };
+  const activeSquad = demo ? demoSquad : liveSquadQ.data;
+  const circleStats = activeSquad ? circleProgress(activeSquad) : null;
   const ayahVerses =
     payload.kind === "ayah"
       ? payload.verses
-      : fallbackFatihahQ.data?.verses ?? [];
+      : (fallbackFatihahQ.data?.verses ?? []);
   const ayahSurahName =
     payload.kind === "ayah" ? payload.surahName : "Al-Fatihah";
   const selectedVerse =
     ayahVerses.find((v) => v.id === selectedVerseId) ?? ayahVerses[0];
 
-  const salahSurahName =
-    payload.kind === "salah" ? payload.surahName : PRAYER_DECK[0].nameSimple;
+  const salahSurahName = payload.kind === "salah" ? payload.surahName : "";
   const salahSurahArabic =
-    payload.kind === "salah"
-      ? payload.surahNameArabic
-      : PRAYER_DECK[0].nameArabic;
-  const salahPercent =
-    payload.kind === "salah" ? payload.percent : overallSalahPercent;
-
-  const commitmentText =
-    commitment === "2_rukus"
-      ? "2 Rukus"
-      : commitment === "3_pages"
-        ? "3 Pages"
-        : "1 Short Surah";
+    payload.kind === "salah" ? payload.surahNameArabic : "الصلاة";
+  const salahWordsMastered =
+    payload.kind === "salah" ? payload.wordsMastered : totalSalahMastered;
+  const salahWordsTotal =
+    payload.kind === "salah" ? payload.wordsTotal : TOTAL_CORE_PRAYER_WORDS;
+  const salahPercent = Math.round((salahWordsMastered / salahWordsTotal) * 100);
+  const isMilestone = milestone !== null;
+  const cardReady =
+    isMilestone ||
+    ((mode !== "ayah" || Boolean(selectedVerse)) &&
+      (mode !== "circle" || Boolean(circleStats)));
 
   const theme = THEMES[themeId];
-  const isMilestone = mode === "milestone";
+  const isStreak = !isMilestone && mode === "streak";
+  const isPersonalCard = isStreak || isMilestone || mode === "salah";
+  const readerName = isPersonalCard && includeName ? profileName : "";
+  const milestoneTier = milestone?.tier ?? "daily";
   const tierMeta = MILESTONE_META[milestoneTier];
-  const mData = milestones.cardData;
-  const celebrating = payload.kind === "milestone" && payload.celebrate;
+  const mData = { ...milestones.cardData, readerName };
+  const celebrating = milestone?.celebrate === true;
+  const canShareImage =
+    typeof navigator.share === "function" &&
+    (!navigator.canShare ||
+      navigator.canShare({
+        files: [
+          new File(["preview"], "wird-al-quran.png", { type: "image/png" }),
+        ],
+      }));
+  const dailyProgress = goalProgressText(goal, goalCount);
 
-  const selectMilestoneMode = () => {
-    const highest = [...milestones.statuses].reverse().find((st) => st.unlocked);
-    if (!milestones.statuses.find((st) => st.tier === milestoneTier)?.unlocked) {
-      setMilestoneTier(highest?.tier ?? "daily");
-    }
-    setMode("milestone");
-  };
-
+  const goalDays = `${mData.weekCompleted} ${mData.weekCompleted === 1 ? "daily goal" : "daily goals"} met`;
+  const unit =
+    mData.weekUnits === 1 ? GOAL_UNITS[goal.unit].singular : mData.unitsLabel;
+  const loggedReading =
+    mData.weekUnits === null
+      ? "Reading total unavailable"
+      : `${mData.weekUnits} ${unit.toLowerCase()} logged`;
+  const weeklyRate =
+    mData.weekKeptPercent === null
+      ? ""
+      : ` · ${mData.weekKeptPercent}% of goals kept`;
+  const parasCompleted = mData.completedParas.length;
   const milestoneCaption: Record<MilestoneTier, string> = {
-    daily: `Day ${mData.dayNumber} · Daily Wird complete (${mData.commitmentLabel}). Small & consistent — Wird al-Quran: `,
-    weekly: `Best Quran streak: ${milestones.bestStreak} days. Last 7 days: ${mData.weekCompleted} reading days · ${mData.weekUnits} ${mData.unitsLabel} · ${mData.weekKeptPercent}% kept. Wird al-Quran: `,
-    monthly: `A ${milestones.bestStreak}-day Quran streak — ${mData.monthDots.filter(Boolean).length} of the last 30 days recorded (${mData.hijriMonthStamp}). Wird al-Quran: `,
-    juz: `Juz ${mData.juzNumber} ${mData.juzCompletedCount >= mData.juzNumber ? "complete" : "in progress"} · ${mData.juzName}. ${mData.juzCompletedCount} of 30 Paras on the Khatam journey — Wird al-Quran: `,
-    khatam: `Khatam al-Quran ${mData.khatamCompletedCount >= 30 ? "complete" : "in progress"} — ${mData.khatamCompletedCount} of 30 Paras (${mData.hijriDate}). O Allah, make the Quran the spring of my heart. Wird al-Quran: `,
+    daily: `${mData.dailyCompleted ? `Day ${mData.dayNumber} of my Wird streak` : "My daily Wird"}. ${mData.dailyProgress}.`,
+    weekly: `Best Quran streak: ${milestones.bestStreak} days. Last 7 days: ${goalDays} · ${loggedReading}${weeklyRate}.`,
+    monthly: `Best Quran streak: ${milestones.bestStreak} days. ${mData.monthDots.filter(Boolean).length} daily goals met in the last 30 days.`,
+    juz: `Para ${mData.juzNumber} ${mData.completedParas.includes(mData.juzNumber) ? "complete" : "in progress"} · ${mData.juzName}. ${parasCompleted} of 30 Paras completed.`,
+    khatam: `Khatam al-Quran ${parasCompleted === 30 ? "complete" : "in progress"} · ${parasCompleted} of 30 personal Paras completed (${mData.hijriDate}).`,
   };
 
   const cardData: CardRenderData = {
     mode,
     theme,
+    readerName,
+    demo,
     streakDays: milestones.currentStreak,
-    habitCompleted: milestones.todayCompleted,
-    commitmentText,
-    circleName: activeSquad.name,
-    circlePercent: activeSquad.khatamPercent,
-    circleRukus: activeSquad.completedRukus,
-    circleTotalRukus: activeSquad.totalRukus,
-    circleCode: activeSquad.code,
-    circleMemberCount: activeSquad.members.length,
+    bestStreak: milestones.bestStreak,
+    recentWeek: milestones.recentWeek,
+    dailyProgress,
+    hijriDate: mData.hijriDate,
+    circleName: activeSquad?.name ?? "Khatam Circle",
+    circlePercent: circleStats?.percent ?? 0,
+    circleCount: circleStats?.completed ?? 0,
+    circleTarget: circleStats?.target ?? 0,
+    circleUnit: circleStats?.unit ?? "",
+    circleIsDaily: activeSquad?.goalMode === "shared",
+    circleCode: activeSquad?.code ?? "",
+    circleMemberCount: activeSquad?.members.length ?? 0,
     salahSurahName,
     salahSurahArabic,
     salahPercent,
+    salahWordsMastered,
+    salahWordsTotal,
     ayahSurahName,
     selectedVerse,
     reflection,
   };
 
-  const appUrl =
-    typeof window !== "undefined" ? window.location.origin : "";
+  const appUrl = new URL(
+    import.meta.env.BASE_URL,
+    window.location.origin,
+  ).toString();
+
+  const localHost = ["localhost", "127.0.0.1", "[::1]"].includes(
+    window.location.hostname,
+  );
+  const publicLink = localHost ? "" : " " + appUrl;
+  const streakLength =
+    milestones.currentStreak +
+    (milestones.currentStreak === 1 ? " day" : " days");
+  const streakCaption =
+    milestones.currentStreak > 0
+      ? `My Quran reading streak is at ${streakLength}. ${dailyProgress}.`
+      : `I’m starting my Quran reading streak. ${dailyProgress}.`;
+  const byline = readerName ? ` — ${readerName}` : "";
+  const verseText =
+    selectedVerse?.translation.replace(/<[^>]+>/g, "").trim() ||
+    selectedVerse?.textUthmani;
 
   const captionText =
-    mode === "milestone"
-      ? `${milestoneCaption[milestoneTier]}${appUrl}`
-      : mode === "habit"
-      ? cardData.habitCompleted
-        ? `${cardData.streakDays}-Day Consistent Wird · ${cardData.commitmentText} completed today. Build your daily Quran habit with Wird al-Quran: ${appUrl}`
-        : `A quiet daily portion with the Quran · ${cardData.commitmentText}. Begin your Wird with Wird al-Quran: ${appUrl}`
-      : mode === "circle"
-        ? `Our Khatam Circle (${cardData.circleName}) reached ${Math.round(cardData.circlePercent)}% together! Join us with code ${cardData.circleCode} on Wird al-Quran: ${appUrl}?squad=${cardData.circleCode}`
-        : mode === "salah"
-          ? `I now understand ${cardData.salahPercent}% of Surah ${cardData.salahSurahName} in Salah — learning the words we stand with every day on Wird al-Quran: ${appUrl}`
-          : selectedVerse
-            ? `"${selectedVerse.translation.replace(/<[^>]+>/g, "")}" — Surah ${ayahSurahName} (${selectedVerse.verseKey})${reflection.trim() ? `\n\n${reflection.trim()}` : ""}\n\nBuild your daily Quran habit · Wird al-Quran: ${appUrl}`
-            : `Build your daily Quran habit with Wird al-Quran: ${appUrl}`;
+    (demo ? "Demo preview. " : "") +
+    (isMilestone
+      ? `${milestoneCaption[milestoneTier]}${byline} • Wird al-Quran${publicLink}`
+      : isStreak
+        ? `${streakCaption}${byline} • Wird al-Quran${publicLink}`
+        : mode === "circle"
+          ? `${cardData.circleName}: ${cardData.circleCount} of ${cardData.circleTarget} ${cardData.circleUnit.toLowerCase()} logged together · ${cardData.circlePercent}% of ${cardData.circleIsDaily ? "today’s goal" : "our Khatam"}. Join with code ${cardData.circleCode} on Wird al-Quran${localHost ? "" : ` ${appUrl}?squad=${cardData.circleCode}`}.`
+          : mode === "salah"
+            ? `${salahWordsMastered} of ${salahWordsTotal} words mastered (${salahPercent}%) · ${salahSurahName ? "Surah " + salahSurahName : "Core Salah vocabulary"}${byline} • Wird al-Quran${publicLink}`
+            : selectedVerse
+              ? `"${verseText}" — Surah ${ayahSurahName} (${selectedVerse.verseKey})${reflection.trim() ? `\n\n${reflection.trim()}` : ""}\n\nWird al-Quran${publicLink}`
+              : "");
 
   const fileName = isMilestone
     ? `wird-al-quran-${milestoneTier}-milestone.png`
-    : "wird-al-quran-card.png";
+    : isStreak
+      ? "wird-al-quran-streak.png"
+      : "wird-al-quran-card.png";
 
   const renderPngBlob = async (): Promise<Blob> => {
-    if (!exportRef.current) throw new Error("Export surface not ready");
+    if (!cardReady || !exportRef.current)
+      throw new Error("Export surface not ready");
+    const { toBlob } = await import("html-to-image");
     await document.fonts?.ready;
     const blob = await toBlob(exportRef.current, {
       width: CANVAS_W,
@@ -946,22 +1052,76 @@ export function StoryCardModal({ open, onClose, payload }: StoryCardModalProps) 
     }
   };
 
-  const handleCopyCaption = () => {
-    navigator.clipboard?.writeText(captionText).catch(() => {});
-    setCopiedCaption(true);
-    setTimeout(() => setCopiedCaption(false), 1800);
+  const handleCopyCaption = async () => {
+    setExportError(null);
+    try {
+      await navigator.clipboard.writeText(captionText);
+      setCopiedCaption(true);
+      setTimeout(() => setCopiedCaption(false), 1800);
+    } catch {
+      if (captionRef.current) {
+        captionRef.current.open = true;
+        captionRef.current.scrollIntoView({ block: "nearest" });
+      }
+      setExportError("Select the caption to copy it.");
+    }
   };
 
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(captionText)}`;
+  const cardCanvas = isMilestone ? (
+    <MilestoneCardCanvas tier={milestoneTier} data={mData} />
+  ) : (
+    <ShareCardCanvas data={cardData} />
+  );
 
-  const modalContent = (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Share Studio"
-      data-testid="modal-story-card"
-      onClick={onClose}
+  const nameControl =
+    isPersonalCard &&
+    (profileName ? (
+      <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm font-medium">
+        <input
+          type="checkbox"
+          checked={includeName}
+          onChange={(event) => setIncludeName(event.target.checked)}
+          className="size-4 accent-primary"
+        />
+        Include my name
+      </label>
+    ) : (
+      !celebrating && (
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            setGoalSheetOpen(true);
+          }}
+          className="inline-flex min-h-9 items-center text-sm font-semibold text-primary underline-offset-4 hover:underline"
+        >
+          Add my name to the card
+        </button>
+      )
+    ));
+
+  return (
+    <AppSheet
+      open
+      onOpenChange={(value) => {
+        if (!value) onClose();
+      }}
+      title={
+        isMilestone
+          ? celebrating
+            ? tierMeta.title + " unlocked"
+            : "Share " + tierMeta.title
+          : isStreak
+            ? "Share your streak"
+            : "Share Studio"
+      }
+      description={
+        isStreak
+          ? "A portrait card with your Quran reading streak and the last 7 days."
+          : undefined
+      }
+      testId="modal-story-card"
     >
       {/* Clean Dedicated Offscreen Export Surface (540x960 @ pixelRatio 2 = 1080x1920 PNG) */}
       <div
@@ -976,66 +1136,26 @@ export function StoryCardModal({ open, onClose, payload }: StoryCardModalProps) 
           zIndex: -1,
         }}
       >
-        <div ref={exportRef}>
-          {isMilestone ? (
-            <MilestoneCardCanvas tier={milestoneTier} data={mData} />
-          ) : (
-            <ShareCardCanvas data={cardData} />
-          )}
-        </div>
+        {cardReady && <div ref={exportRef}>{cardCanvas}</div>}
       </div>
 
-      {/* Modal Card: max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl */}
-      <div
-        className="rise max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-black/10 bg-card dark:border-white/12"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Crisp Sticky Header + Close (X) */}
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-black/8 bg-card/95 px-5 py-3.5 backdrop-blur-md dark:border-white/10">
-          <div>
-            <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
-              {celebrating && isMilestone
-                ? `Milestone Unlocked · Tier ${tierMeta.rank}`
-                : "Share Studio · 1080 × 1920"}
-            </p>
-            <h2 className="font-display text-xl leading-tight text-foreground">
-              {isMilestone ? tierMeta.title : "Inspire a Daily Habit"}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close Share Studio"
-            data-testid="button-close-story-modal"
-            className="ease-quiet flex h-8 w-8 items-center justify-center rounded-full border border-black/8 bg-background hover:bg-muted dark:border-white/10"
-          >
-            <X className="h-4 w-4" strokeWidth={1.5} />
-          </button>
-        </div>
-
-        <div className="space-y-5 p-5">
-          {/* 4 Switchable Card Modes */}
+      <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
+        {!isMilestone && (
           <div
-            className="grid grid-cols-5 gap-1 rounded-xl border border-black/8 bg-background/70 p-1 text-[11px] dark:border-white/10"
-            role="tablist"
-            aria-label="Share card modes"
+            className="grid grid-cols-4 gap-1 rounded-xl border border-black/8 bg-background/70 p-1 text-[11px] dark:border-white/10"
+            role="group"
+            aria-label="Choose what to share"
           >
             {MODE_TABS.map((tab) => {
               const active = mode === tab.id;
-              const disabled =
-                (tab.id === "milestone" && milestones.unlockedCount === 0) ||
-                (tab.id === "circle" && !demo && !liveSquadQ.data);
+              const disabled = tab.id === "circle" && !activeSquad;
               return (
                 <button
                   key={tab.id}
                   type="button"
-                  role="tab"
-                  aria-selected={active}
-                  aria-disabled={disabled}
+                  aria-pressed={active}
                   disabled={disabled}
-                  onClick={() =>
-                    tab.id === "milestone" ? selectMilestoneMode() : setMode(tab.id)
-                  }
+                  onClick={() => setMode(tab.id)}
                   data-testid={`button-share-mode-${tab.id}`}
                   className={cn(
                     "ease-quiet rounded-lg py-1.5 font-medium",
@@ -1050,81 +1170,51 @@ export function StoryCardModal({ open, onClose, payload }: StoryCardModalProps) 
               );
             })}
           </div>
+        )}
 
-          {/* Crisp Scaled 9:16 Live Preview (234 x 416) */}
-          <div
-            className="mx-auto overflow-hidden rounded-2xl border border-black/10 dark:border-white/10"
-            style={{ width: 234, height: 416 }}
-          >
+        {!isMilestone && nameControl}
+
+        {/* Crisp Scaled 9:16 Live Preview (234 x 416) */}
+        <div
+          data-testid="share-card-preview"
+          className={cn(
+            "relative mx-auto aspect-[9/16] w-[234px] overflow-hidden rounded-2xl border border-black/10 dark:border-white/10 [--card-scale:0.433333]",
+            isMilestone &&
+              "[@media(max-height:690px)]:w-[198px] [@media(max-height:690px)]:[--card-scale:0.366667]",
+          )}
+        >
+          {cardReady ? (
             <div
+              className="absolute left-0 top-0"
               style={{
                 width: CANVAS_W,
                 height: CANVAS_H,
-                transform: `scale(${234 / CANVAS_W})`,
+                transform: "scale(var(--card-scale))",
                 transformOrigin: "top left",
               }}
             >
-              {isMilestone ? (
-                <MilestoneCardCanvas tier={milestoneTier} data={mData} />
-              ) : (
-                <ShareCardCanvas data={cardData} />
-              )}
+              {cardCanvas}
             </div>
-          </div>
-
-          {/* Milestone Tier Selector (escalating prestige) */}
-          {isMilestone && (
-            <div className="space-y-2">
-              <div
-                className="grid grid-cols-5 gap-1.5"
-                role="radiogroup"
-                aria-label="Milestone tier"
-              >
-                {MILESTONE_ORDER.map((t) => {
-                  const st = milestones.statuses.find((x) => x.tier === t);
-                  const unlocked = !!st?.unlocked;
-                  const active = t === milestoneTier;
-                  return (
-                    <button
-                      key={t}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      disabled={!unlocked}
-                      onClick={() => setMilestoneTier(t)}
-                      data-testid={`button-milestone-tier-${t}`}
-                      className={cn(
-                        "ease-quiet flex flex-col items-center gap-1 rounded-xl border px-1 py-2 text-center",
-                        active
-                          ? "border-primary bg-primary/8"
-                          : "border-black/8 hover:border-primary/40 dark:border-white/10",
-                        !unlocked && "cursor-not-allowed opacity-45",
-                      )}
-                    >
-                      <span
-                        className="flex h-5 w-5 items-center justify-center rounded-full border border-black/15 text-[9px] font-medium"
-                        style={{
-                          backgroundColor: MILESTONE_META[t].bg,
-                          color: t === "daily" ? "#0E3F32" : "#E5C158",
-                        }}
-                      >
-                        {unlocked ? MILESTONE_META[t].rank : <Lock className="h-2.5 w-2.5" strokeWidth={2} />}
-                      </span>
-                      <span className="text-[10px] leading-tight font-medium text-foreground">
-                        {MILESTONE_META[t].title.split(" ")[0]}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="text-center text-[11px] text-muted-foreground">
-                {tierMeta.edition}
-              </p>
-            </div>
+          ) : (
+            <p
+              role="status"
+              className="grid h-full place-items-center bg-muted p-4 text-center text-sm text-muted-foreground"
+            >
+              {mode === "ayah"
+                ? fallbackFatihahQ.isError
+                  ? "Ayah details unavailable."
+                  : "Loading Ayah details…"
+                : liveSquadQ.isError
+                  ? "Circle progress unavailable."
+                  : "Loading Circle progress…"}
+            </p>
           )}
+        </div>
 
-          {/* 3 Editorial Theme Swatches */}
-          <div className={cn("grid grid-cols-3 gap-2", isMilestone && "hidden")}>
+        {isMilestone && nameControl}
+
+        {!isMilestone && (
+          <div className="grid grid-cols-3 gap-2">
             {(Object.values(THEMES) as ThemePalette[]).map((t) => {
               const active = t.id === themeId;
               return (
@@ -1151,145 +1241,178 @@ export function StoryCardModal({ open, onClose, payload }: StoryCardModalProps) 
               );
             })}
           </div>
+        )}
 
-          {/* Ayah Selector + Optional 1-line Reflection (Mode D only) */}
-          {mode === "ayah" && ayahVerses.length > 0 && (
-            <div className="space-y-3 rounded-xl border border-black/8 bg-background/60 p-3.5 dark:border-white/10">
-              <div>
-                <label
-                  htmlFor="story-ayah-select"
-                  className="block text-[11px] uppercase tracking-[0.16em] text-muted-foreground"
-                >
-                  Featured Ayah
-                </label>
-                <select
+        {/* Ayah Selector + Optional 1-line Reflection (Mode D only) */}
+        {!isMilestone && mode === "ayah" && ayahVerses.length > 0 && (
+          <div className="space-y-3 rounded-xl border border-black/8 bg-background/60 p-3.5 dark:border-white/10">
+            <div>
+              <label
+                htmlFor="story-ayah-select"
+                className="block text-[11px] uppercase tracking-[0.16em] text-muted-foreground"
+              >
+                Featured Ayah
+              </label>
+              <Select
+                value={selectedVerse ? String(selectedVerse.id) : undefined}
+                onValueChange={(id) => setSelectedVerseId(Number(id))}
+              >
+                <SelectTrigger
                   id="story-ayah-select"
-                  value={selectedVerse?.id ?? ""}
-                  onChange={(e) => setSelectedVerseId(Number(e.target.value))}
-                  data-testid="select-story-ayah"
-                  className="ease-quiet mt-1.5 h-9 w-full rounded-lg border border-black/10 bg-card px-2.5 text-xs outline-none focus:border-primary dark:border-white/12"
+                  className="mt-1.5 h-11 rounded-xl border-border bg-card shadow-none"
                 >
-                  {ayahVerses.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.verseKey} —{" "}
-                      {v.translation.replace(/<[^>]+>/g, "").slice(0, 44)}
-                      {v.translation.length > 44 ? "…" : ""}
-                    </option>
+                  <SelectValue placeholder="Choose an ayah" />
+                </SelectTrigger>
+                <SelectContent className="z-[60] max-h-56 rounded-xl bg-card">
+                  {ayahVerses.map((verse) => (
+                    <SelectItem key={verse.id} value={String(verse.id)}>
+                      Ayah {verse.verseNumber} · {verse.verseKey}
+                    </SelectItem>
                   ))}
-                </select>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between text-[11px]">
-                  <label
-                    htmlFor="story-reflection-input"
-                    className="uppercase tracking-[0.16em] text-muted-foreground"
-                  >
-                    1-line reflection (optional)
-                  </label>
-                  <span className="font-mono text-muted-foreground">
-                    {reflection.length}/140
-                  </span>
-                </div>
-                <input
-                  id="story-reflection-input"
-                  type="text"
-                  maxLength={140}
-                  placeholder="One quiet takeaway to share..."
-                  value={reflection}
-                  onChange={(e) =>
-                    setReflection(
-                      e.target.value.replace(/<[^>]*>/g, "").slice(0, 140),
-                    )
-                  }
-                  data-testid="input-story-reflection"
-                  className="ease-quiet mt-1.5 h-9 w-full rounded-lg border border-black/10 bg-card px-3 text-xs outline-none focus:border-primary dark:border-white/12"
-                />
-              </div>
+                </SelectContent>
+              </Select>
             </div>
-          )}
 
-          {exportError && (
-            <p className="text-center text-xs text-destructive">{exportError}</p>
-          )}
+            <div>
+              <div className="flex items-center justify-between text-[11px]">
+                <label
+                  htmlFor="story-reflection-input"
+                  className="uppercase tracking-[0.16em] text-muted-foreground"
+                >
+                  1-line reflection (optional)
+                </label>
+                <span className="font-mono text-muted-foreground">
+                  {reflection.length}/140
+                </span>
+              </div>
+              <input
+                id="story-reflection-input"
+                type="text"
+                maxLength={140}
+                placeholder="One quiet takeaway to share..."
+                value={reflection}
+                onChange={(e) =>
+                  setReflection(
+                    e.target.value.replace(/<[^>]*>/g, "").slice(0, 140),
+                  )
+                }
+                data-testid="input-story-reflection"
+                className="ease-quiet mt-1.5 h-9 w-full rounded-lg border border-black/10 bg-card px-3 text-xs outline-none focus:border-primary dark:border-white/12"
+              />
+            </div>
+          </div>
+        )}
 
-          {savedToast && (
-            <div
-              className="rise flex items-center justify-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-medium text-primary"
-              data-testid="toast-card-saved"
+        {cardReady && (
+          <details
+            ref={captionRef}
+            className="rounded-xl border border-border bg-background px-3 py-2.5 text-sm"
+          >
+            <summary className="cursor-pointer font-semibold">
+              Share caption
+            </summary>
+            <p dir="auto" className="mt-2 break-words text-muted-foreground">
+              {captionText}
+            </p>
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2 inline-flex min-h-9 items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline"
             >
-              <Check className="h-3.5 w-3.5" strokeWidth={2} />
-              Saved! {fileName} downloaded.
-            </div>
-          )}
-
-          {/* Multi-Channel Share Actions */}
-          <div className="space-y-2.5">
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={handleNativeShare}
-                disabled={busyAction !== null}
-                data-testid="button-native-share-card"
-                className="ease-quiet inline-flex items-center justify-center gap-2 rounded-full bg-primary px-4 py-2.5 text-xs font-medium text-primary-foreground hover:opacity-95 disabled:opacity-50"
-              >
-                <Share2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                {busyAction === "share" ? "Preparing..." : "Share Card"}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleDownloadPng}
-                disabled={busyAction !== null}
-                data-testid="button-download-story-png"
-                className="ease-quiet inline-flex items-center justify-center gap-2 rounded-full border border-black/10 bg-background px-4 py-2.5 text-xs font-medium text-foreground hover:border-primary/40 disabled:opacity-50 dark:border-white/12"
-              >
-                <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
-                {busyAction === "download"
-                  ? "Saving..."
-                  : savedToast
-                    ? "Saved!"
-                    : "Download PNG"}
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <a
-                href={whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid="button-share-whatsapp"
-                className="ease-quiet inline-flex items-center justify-center gap-1.5 rounded-full border border-black/8 bg-background/70 px-3 py-2 text-xs font-medium text-foreground hover:border-primary/40 dark:border-white/10"
-              >
-                <MessageCircle className="h-3.5 w-3.5 text-primary" strokeWidth={1.5} />
-                WhatsApp
-              </a>
-
+              <MessageCircle className="size-4" aria-hidden="true" /> Send
+              caption on WhatsApp
+            </a>
+            {canShareImage && (
               <button
                 type="button"
                 onClick={handleCopyCaption}
-                data-testid="button-copy-story-caption"
-                className="ease-quiet inline-flex items-center justify-center gap-1.5 rounded-full border border-black/8 bg-background/70 px-3 py-2 text-xs font-medium text-foreground hover:border-primary/40 dark:border-white/10"
+                className="ml-3 min-h-9 font-medium text-primary underline-offset-4 hover:underline"
               >
-                {copiedCaption ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-primary" strokeWidth={1.75} />
-                    Copied!
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5 text-muted-foreground" strokeWidth={1.5} />
-                    Copy Caption
-                  </>
-                )}
+                {copiedCaption ? "Copied" : "Copy caption"}
               </button>
-            </div>
-          </div>
-        </div>
+            )}
+          </details>
+        )}
       </div>
-    </div>
-  );
+      <footer className="shrink-0 space-y-2 border-t border-border bg-card px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
+        {exportError && (
+          <p role="alert" className="text-center text-xs text-destructive">
+            {exportError}
+          </p>
+        )}
 
-  if (typeof document === "undefined") return null;
-  return createPortal(modalContent, document.body);
+        {savedToast && (
+          <div
+            className="rise flex items-center justify-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-medium text-primary"
+            role="status"
+            data-testid="toast-card-saved"
+          >
+            <Check className="h-3.5 w-3.5" strokeWidth={2} />
+            Saved! {fileName} downloaded.
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={canShareImage ? handleNativeShare : handleDownloadPng}
+            disabled={!cardReady || busyAction !== null}
+            data-testid={
+              canShareImage
+                ? "button-native-share-card"
+                : "button-download-story-png"
+            }
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-2 text-center text-sm font-semibold text-primary-foreground hover:opacity-95 disabled:opacity-50"
+          >
+            {canShareImage ? (
+              <Share2 className="size-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <Download className="size-4 shrink-0" aria-hidden="true" />
+            )}
+            {busyAction
+              ? "Preparing…"
+              : canShareImage
+                ? isStreak
+                  ? "Share streak"
+                  : "Share card"
+                : isStreak
+                  ? "Save streak image"
+                  : "Save card image"}
+          </button>
+
+          {canShareImage ? (
+            <button
+              type="button"
+              onClick={handleDownloadPng}
+              disabled={!cardReady || busyAction !== null}
+              data-testid="button-download-story-png"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border px-2 text-center text-sm font-semibold hover:bg-muted disabled:opacity-50"
+            >
+              <Download className="size-4 shrink-0" aria-hidden="true" />{" "}
+              Download PNG
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleCopyCaption}
+              disabled={!cardReady}
+              data-testid="button-copy-story-caption"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border px-2 text-center text-sm font-semibold hover:bg-muted"
+            >
+              {copiedCaption ? (
+                <Check
+                  className="size-4 shrink-0 text-primary"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Copy className="size-4 shrink-0" aria-hidden="true" />
+              )}
+              {copiedCaption ? "Copied" : "Copy caption"}
+            </button>
+          )}
+        </div>
+      </footer>
+    </AppSheet>
+  );
 }

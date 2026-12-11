@@ -6,7 +6,7 @@ import {
 } from "@workspace/api-client-react";
 import { useAppState } from "@/lib/app-state";
 import { useAudio } from "@/hooks/use-audio";
-import { PRAYER_DECK, TOTAL_PRAYER_DECK_WORDS } from "@/lib/salah-deck";
+import { PRAYER_DECK, TOTAL_CORE_PRAYER_WORDS, countMasteredWords } from "@/lib/salah-deck";
 import { SalahTapReader } from "@/components/salah-tap-reader";
 import { KhushuQuiz } from "@/components/khushu-quiz";
 import { StoryCardModal } from "@/components/story-card-modal";
@@ -29,7 +29,7 @@ export function SalahXP() {
   const [mode, setMode] = useState<SalahMode>("learn");
   const [storyOpen, setStoryOpen] = useState<boolean>(false);
 
-  const chapterQ = useGetQuranChapter(selectedSurahId, {
+  const chapterQ = useGetQuranChapter(selectedSurahId, undefined, {
     query: {
       enabled: true,
       queryKey: getGetQuranChapterQueryKey(selectedSurahId),
@@ -39,29 +39,17 @@ export function SalahXP() {
   const activeDeckMeta =
     PRAYER_DECK.find((s) => s.id === selectedSurahId) ?? PRAYER_DECK[0];
 
-  const getSurahMasteredCount = (chapterId: number) => {
-    const prefix = `${chapterId}:`;
-    let count = 0;
-    masteredSet.forEach((k) => {
-      if (k.startsWith(prefix)) count++;
-    });
-    return count;
-  };
-
   const activeSurahWordCount = activeDeckMeta.wordCount;
-  const activeSurahMastered = Math.min(
-    activeSurahWordCount,
-    getSurahMasteredCount(selectedSurahId),
-  );
+  const activeSurahMastered = countMasteredWords(selectedSurahId, activeSurahWordCount, masteredSet);
   const activeSurahPercent = Math.round(
     (activeSurahMastered / Math.max(1, activeSurahWordCount)) * 100,
   );
 
   return (
-    <div className="rise space-y-6" data-testid="screen-salah">
+    <div className="rise space-y-3.5" data-testid="screen-salah">
       {/* Live Salah Understanding % Bar Anchored at Top */}
       <section
-        className="rounded-2xl border border-black/8 bg-card p-4 dark:border-white/10 sm:p-6"
+        className="rounded-2xl border border-border bg-card p-3.5 sm:p-4"
         data-testid="section-salah-meter"
       >
         <div className="flex items-start justify-between gap-4">
@@ -73,11 +61,10 @@ export function SalahXP() {
               className="font-display mt-1.5 text-xl sm:text-2xl"
               data-testid="text-salah-headline"
             >
-              You understand {activeSurahPercent}% of Surah{" "}
-              {activeDeckMeta.nameSimple} in Salah.
+              Understand the words you recite
             </h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              {totalSalahMastered} of {TOTAL_PRAYER_DECK_WORDS} words mastered across {PRAYER_DECK.length} prayer Surahs
+              {totalSalahMastered} of {TOTAL_CORE_PRAYER_WORDS} core words mastered across {PRAYER_DECK.length} prayer Surahs
             </p>
           </div>
           <div className="shrink-0 text-right">
@@ -147,14 +134,14 @@ export function SalahXP() {
 
       {/* Clean Horizontal Surah Pill Selector */}
       <div
-        className="flex gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-5 sm:overflow-visible sm:pb-0"
+        className="flex snap-x snap-proximity gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-5 sm:overflow-visible sm:pb-0"
         data-testid="section-prayer-deck"
       >
         {PRAYER_DECK.map((surah) => {
           const isSelected = surah.id === selectedSurahId;
           const mastered = Math.min(
             surah.wordCount,
-            getSurahMasteredCount(surah.id),
+            countMasteredWords(surah.id, surah.wordCount, masteredSet),
           );
           const pct = Math.round((mastered / surah.wordCount) * 100);
 
@@ -169,7 +156,7 @@ export function SalahXP() {
               data-testid={`button-deck-surah-${surah.id}`}
               aria-pressed={isSelected}
               className={cn(
-                "ease-quiet flex min-w-[112px] shrink-0 flex-col rounded-2xl border px-3 py-2.5 text-left sm:min-w-0",
+                "ease-quiet flex min-w-0 shrink-0 basis-[29%] snap-start flex-col rounded-2xl border px-2.5 py-2.5 text-left",
                 isSelected
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-black/8 bg-card text-foreground hover:border-primary/40 dark:border-white/10",
@@ -243,7 +230,8 @@ export function SalahXP() {
           kind: "salah",
           surahName: activeDeckMeta.nameSimple,
           surahNameArabic: activeDeckMeta.nameArabic,
-          percent: activeSurahPercent,
+          wordsMastered: activeSurahMastered,
+          wordsTotal: activeSurahWordCount,
         }}
       />
     </div>

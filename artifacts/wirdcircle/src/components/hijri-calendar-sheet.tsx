@@ -1,6 +1,6 @@
-import { useEffect, useMemo } from "react";
-import { createPortal } from "react-dom";
-import { Calendar, Moon, Sparkles, X } from "lucide-react";
+import { useMemo } from "react";
+import { AppSheet } from "@/components/app-sheet";
+import { Moon, Sparkles } from "lucide-react";
 import { useAppState } from "@/lib/app-state";
 import {
   buildHijriMonthGrid,
@@ -26,75 +26,26 @@ export function HijriCalendarSheet() {
     isManualMoonOffset,
     detectedRegion,
     activeWirdLog,
+    todayKey,
   } = useAppState();
 
   const monthData = useMemo(
     () => buildHijriMonthGrid(moonOffset),
-    [moonOffset],
+    [moonOffset, todayKey],
   );
   const milestones = useMemo(
     () => getHijriMilestones(moonOffset),
-    [moonOffset],
+    [moonOffset, todayKey],
   );
-
-  useEffect(() => {
-    if (!calendarSheetOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setCalendarSheetOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [calendarSheetOpen, setCalendarSheetOpen]);
-
-  if (!calendarSheetOpen || typeof document === "undefined") return null;
 
   const completedInMonth = monthData.days.filter(
     (d) => activeWirdLog[d.isoKey] === "completed",
   ).length;
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Islamic Calendar and Wird Log"
-      data-testid="modal-hijri-calendar"
-      onClick={() => setCalendarSheetOpen(false)}
-    >
-      <div
-        className="rise max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-black/8 bg-card p-4 dark:border-white/10 sm:rounded-2xl sm:p-6"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-black/8 pb-4 dark:border-white/10">
-          <div>
-            <p className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-              <Calendar className="h-3.5 w-3.5 text-primary" strokeWidth={1.5} />
-              Islamic Calendar &amp; Wird Log
-            </p>
-            <h2
-              className="font-display mt-1 text-2xl text-foreground"
-              data-testid="text-calendar-month-heading"
-            >
-              {monthData.monthName} {monthData.year} AH
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => setCalendarSheetOpen(false)}
-            aria-label="Close Islamic calendar"
-            data-testid="button-close-calendar"
-            className="ease-quiet flex h-8 w-8 items-center justify-center rounded-full border border-black/8 hover:bg-muted dark:border-white/10"
-          >
-            <X className="h-4 w-4" strokeWidth={1.5} />
-          </button>
-        </div>
-
+  return (
+    <AppSheet open={calendarSheetOpen} onOpenChange={setCalendarSheetOpen} title="Islamic Calendar"
+      description={monthData.monthName + " " + monthData.year + " AH"} testId="modal-hijri-calendar">
+      <div className="overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-5">
         {/* Moon-Sighting Adjustment Toggle (-1 / 0 / +1 day) */}
         <div className="mt-4 rounded-xl border border-black/8 bg-background/60 px-3.5 py-2.5 dark:border-white/10">
           <div className="flex items-center justify-between gap-3">
@@ -180,7 +131,7 @@ export function HijriCalendarSheet() {
               return (
                 <div
                   key={cell.isoKey}
-                  title={`${monthData.monthName} ${cell.hijriDay} (${cell.gregorianLabel})${cell.isWhiteDay ? " · White Day" : ""}`}
+                  aria-label={`${monthData.monthName} ${cell.hijriDay} (${cell.gregorianLabel})${cell.isWhiteDay ? " · White Day" : ""}`}
                   className={cn(
                     "flex h-10 flex-col items-center justify-center rounded-xl text-xs transition-colors",
                     cell.isToday
@@ -252,7 +203,6 @@ export function HijriCalendarSheet() {
           </div>
         </div>
       </div>
-    </div>,
-    document.body,
+    </AppSheet>
   );
 }

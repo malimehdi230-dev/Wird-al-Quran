@@ -1,604 +1,767 @@
-import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import { useState, type FormEvent } from "react";
 import {
+  ArrowRight,
+  BookOpen,
   Check,
-  Copy,
-  HandHelping,
-  PauseCircle,
-  Plus,
+  ChevronRight,
+  Link2,
   Share2,
-  UserPlus,
-  X,
+  Users,
 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
+  getGetSquadQueryKey,
+  useCheckInSquadMember,
+  useCoverFriendRuku,
   useCreateSquad,
   useGetSquad,
   useJoinSquad,
-  useCoverFriendRuku,
-  getGetSquadQueryKey,
-  type SquadMember,
+  useUpdateCirclePortion,
+  type CirclePortionInput,
+  type SquadDetail,
 } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
-import { useAppState } from "@/lib/app-state";
+import { AppSheet } from "@/components/app-sheet";
+import { GoalPicker } from "@/components/goal-picker";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { StoryCardModal } from "@/components/story-card-modal";
+import { useAppState } from "@/lib/app-state";
+import { circleGoal, circleProgress } from "@/lib/circle-progress";
+import { JUZ_NAMES } from "@/lib/quran-navigation";
 import { cn } from "@/lib/utils";
+import { goalLabel, type WirdGoal } from "@/lib/wird-goal";
 
-function CenterpieceKhatamRing({ percent }: { percent: number }) {
-  const clamped = Math.min(100, Math.max(0, percent));
-  const size = 152;
-  const stroke = 4;
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  const offset = c - (clamped / 100) * c;
-
-  return (
-    <div className="relative flex h-[152px] w-[152px] items-center justify-center">
-      <svg
-        width={size}
-        height={size}
-        viewBox={`0 0 ${size} ${size}`}
-        className="-rotate-90"
-          aria-label={`Khatam Circle ${Math.round(clamped)} percent complete`}
-      >
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={stroke}
-          className="text-muted"
-        />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={offset}
-          className="ease-quiet text-primary"
-        />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span
-            className="font-display text-3xl leading-none text-foreground"
-          data-testid="text-khatam-percent"
-        >
-          {Math.round(clamped)}%
-        </span>
-        <span className="mt-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-          Complete
-        </span>
-      </div>
-    </div>
-  );
-}
+const inputClass =
+  "min-h-11 w-full rounded-xl border border-border bg-background px-3 text-base outline-none focus:border-primary/60";
+const primaryButton =
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-45";
+const quietButton =
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card px-3 text-sm font-semibold hover:bg-muted disabled:opacity-45";
+const panel = "rounded-2xl border border-border bg-card p-3.5";
+const appendMember = (
+  members: SquadDetail["members"],
+  name: string,
+  host = false,
+) => [
+  ...members,
+  {
+    id: Math.max(0, ...members.map(({ id }) => id)) + 1,
+    name,
+    initials: name.slice(0, 2).toUpperCase(),
+    status: "pending" as const,
+    coveredBy: null,
+    completedTodayAt: null,
+    rukusReadToday: 0,
+    isHost: host,
+  },
+];
 
 export function SquadScreen() {
   const {
     demo,
-    paused,
     demoSquad,
-    coverDemoFriend,
-    addDemoMember,
+    setDemoSquad,
     squadCode,
     setSquadCode,
     myName,
     setMyName,
+    profileName,
+    goal,
+    openReader,
+    completedParas,
+    readingLog,
+    todayKey,
   } = useAppState();
   const queryClient = useQueryClient();
-
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<"create" | "join">("create");
-  const [squadNameInput, setSquadNameInput] = useState("");
-  const [memberNameInput, setMemberNameInput] = useState(myName);
-  const [codeInput, setCodeInput] = useState("");
-  const [formError, setFormError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [coverBanner, setCoverBanner] = useState<string | null>(null);
-  const [addingMember, setAddingMember] = useState(false);
-  const [newMemberName, setNewMemberName] = useState("");
-  const [addMemberError, setAddMemberError] = useState<string | null>(null);
-  const [shareOpen, setShareOpen] = useState(false);
-
-  useEffect(() => {
-    if (!drawerOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setDrawerOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [drawerOpen]);
-
-  const liveSquadQ = useGetSquad(squadCode, {
+  const queryKey = getGetSquadQueryKey(squadCode);
+  const live = useGetSquad(squadCode, {
     query: {
-      enabled: !demo && squadCode.length >= 6,
-      queryKey: getGetSquadQueryKey(squadCode),
+      queryKey,
+      enabled: !demo && !!squadCode,
       retry: false,
+      refetchInterval: 30_000,
     },
   });
-
-  const createSquad = useCreateSquad();
-  const joinSquad = useJoinSquad();
-  const coverRuku = useCoverFriendRuku();
-
-  const activeSquad = demo ? demoSquad : liveSquadQ.data ?? null;
-
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFormError(null);
-    const sName = squadNameInput.replace(/<[^>]*>/g, "").trim().slice(0, 32);
-    const mName = memberNameInput.replace(/<[^>]*>/g, "").trim().slice(0, 24);
-    if (sName.length < 2 || mName.length < 1) {
-      setFormError("Enter a circle name (2–32 chars) and your first name.");
-      return;
-    }
-    try {
-      const created = await createSquad.mutateAsync({
-        data: { squadName: sName, memberName: mName },
-      });
-      setMyName(mName);
-      localStorage.setItem("wc-member-name", mName);
-      setSquadCode(created.code);
-      queryClient.setQueryData(getGetSquadQueryKey(created.code), created);
-      setDrawerOpen(false);
-      setSquadNameInput("");
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Could not create circle.");
-    }
-  };
-
-  const handleJoin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFormError(null);
-    const cleanedCode = codeInput.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10);
-    const mName = memberNameInput.replace(/<[^>]*>/g, "").trim().slice(0, 24);
-    if (cleanedCode.length < 6 || mName.length < 1) {
-      setFormError("Enter a 6–10 character circle code and your first name.");
-      return;
-    }
-    try {
-      const joined = await joinSquad.mutateAsync({
-        code: cleanedCode,
-        data: { memberName: mName },
-      });
-      setMyName(mName);
-      localStorage.setItem("wc-member-name", mName);
-      setSquadCode(joined.code);
-      queryClient.setQueryData(getGetSquadQueryKey(joined.code), joined);
-      setDrawerOpen(false);
-      setCodeInput("");
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Could not join circle.");
-    }
-  };
-
-  const handleCover = async (member: SquadMember) => {
-    if (demo) {
-      coverDemoFriend(member.id);
-      setCoverBanner(
-        `Covered ${member.name}'s Ruku — your circle's streak stays alive.`,
-      );
-      return;
-    }
-    if (!activeSquad) return;
-    const coverer = myName.trim() || activeSquad.members[0]?.name || "Teammate";
-    const updated = await coverRuku.mutateAsync({
-      code: activeSquad.code,
-      data: { targetMemberId: member.id, coveredByName: coverer },
-    });
-    queryClient.setQueryData(getGetSquadQueryKey(activeSquad.code), updated);
-    setCoverBanner(
-      `Covered ${member.name}'s Ruku — your circle's streak stays alive.`,
-    );
-  };
-
-  const handleAddMember = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAddMemberError(null);
-    const clean = newMemberName.replace(/<[^>]*>/g, "").trim().slice(0, 24);
-    if (!clean) {
-      setAddMemberError("Enter a member name.");
-      return;
-    }
-    if (demo) {
-      addDemoMember(clean);
-      setNewMemberName("");
-      setAddingMember(false);
-      return;
-    }
-    if (!activeSquad) return;
-    try {
-      const updated = await joinSquad.mutateAsync({
-        code: activeSquad.code,
-        data: { memberName: clean },
-      });
-      queryClient.setQueryData(getGetSquadQueryKey(activeSquad.code), updated);
-      setNewMemberName("");
-      setAddingMember(false);
-    } catch (err) {
-      setAddMemberError(
-        err instanceof Error ? err.message : "Could not add member.",
-      );
-    }
-  };
-
-  const handleCopyCode = () => {
-    if (!activeSquad || typeof window === "undefined") return;
-    const url = new URL(window.location.href);
-    url.searchParams.set("squad", activeSquad.code);
-    navigator.clipboard?.writeText(url.toString()).catch(() => {});
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
-  };
-
-  const renderCreateJoinCard = (isModal = false) => (
-    <div
-      className={cn(
-        "rounded-2xl border border-black/8 bg-card p-4 dark:border-white/10 sm:p-6",
-        isModal && "w-full max-w-md",
-      )}
-    >
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-            Khatam Circle · 2–30 Members
-          </p>
-          <h2 className="font-display mt-1 text-2xl">
-            {drawerTab === "create" ? "Start a Khatam Circle" : "Join with a code"}
-          </h2>
-        </div>
-        {isModal && (
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(false)}
-            aria-label="Close"
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-black/8 dark:border-white/10"
-          >
-            <X className="h-4 w-4" strokeWidth={1.5} />
-          </button>
-        )}
-      </div>
-
-      <div className="mt-4 grid grid-cols-2 rounded-xl border border-black/8 p-0.5 text-xs dark:border-white/10">
-        {(["create", "join"] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => {
-              setFormError(null);
-              setDrawerTab(t);
-            }}
-            data-testid={`button-squad-tab-${t}`}
-            className={cn(
-              "ease-quiet rounded-lg py-2 font-medium capitalize",
-              drawerTab === t
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {t === "create" ? "Create Circle" : "Join Circle"}
-          </button>
-        ))}
-      </div>
-
-      {drawerTab === "create" ? (
-        <form onSubmit={handleCreate} className="mt-4 space-y-3">
-          <input
-            type="text"
-            maxLength={32}
-            placeholder="Circle name (e.g. Fajr Circle)"
-            value={squadNameInput}
-            onChange={(e) =>
-              setSquadNameInput(e.target.value.replace(/<[^>]*>/g, "").slice(0, 32))
-            }
-            data-testid="input-squad-name"
-            className="h-10 w-full rounded-xl border border-black/10 bg-background px-3.5 text-sm outline-none focus:border-primary dark:border-white/15"
-          />
-          <input
-            type="text"
-            maxLength={24}
-            placeholder="Your first name"
-            value={memberNameInput}
-            onChange={(e) =>
-              setMemberNameInput(e.target.value.replace(/<[^>]*>/g, "").slice(0, 24))
-            }
-            data-testid="input-member-name"
-            className="h-10 w-full rounded-xl border border-black/10 bg-background px-3.5 text-sm outline-none focus:border-primary dark:border-white/15"
-          />
-          {formError && <p className="text-xs text-destructive">{formError}</p>}
-          <button
-            type="submit"
-            disabled={createSquad.isPending}
-            data-testid="button-submit-create-squad"
-            className="ease-quiet w-full rounded-full bg-primary py-2.5 text-sm font-medium text-primary-foreground hover:opacity-95 disabled:opacity-50"
-          >
-            {createSquad.isPending ? "Creating..." : "Create Khatam Circle"}
-          </button>
-        </form>
-      ) : (
-        <form onSubmit={handleJoin} className="mt-4 space-y-3">
-          <input
-            type="text"
-            maxLength={10}
-            placeholder="Share code (e.g. NOOR24)"
-            value={codeInput}
-            onChange={(e) =>
-              setCodeInput(
-                e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10),
-              )
-            }
-            data-testid="input-join-code"
-            className="h-10 w-full rounded-xl border border-black/10 bg-background px-3.5 font-mono text-sm uppercase tracking-wider outline-none focus:border-primary dark:border-white/15"
-          />
-          <input
-            type="text"
-            maxLength={24}
-            placeholder="Your first name"
-            value={memberNameInput}
-            onChange={(e) =>
-              setMemberNameInput(e.target.value.replace(/<[^>]*>/g, "").slice(0, 24))
-            }
-            data-testid="input-join-member-name"
-            className="h-10 w-full rounded-xl border border-black/10 bg-background px-3.5 text-sm outline-none focus:border-primary dark:border-white/15"
-          />
-          {formError && <p className="text-xs text-destructive">{formError}</p>}
-          <button
-            type="submit"
-            disabled={joinSquad.isPending}
-            data-testid="button-submit-join-squad"
-            className="ease-quiet w-full rounded-full bg-primary py-2.5 text-sm font-medium text-primary-foreground hover:opacity-95 disabled:opacity-50"
-          >
-            {joinSquad.isPending ? "Joining..." : "Join circle"}
-          </button>
-        </form>
-      )}
-    </div>
+  const create = useCreateSquad();
+  const join = useJoinSquad();
+  const portion = useUpdateCirclePortion();
+  const checkIn = useCheckInSquadMember();
+  const cover = useCoverFriendRuku();
+  const [form, setForm] = useState<"create" | "join" | null>(null);
+  const [circleName, setCircleName] = useState("");
+  const [displayName, setDisplayName] = useState(myName);
+  const [demoMemberName, setDemoMemberName] = useState("Ali");
+  const [joinCode, setJoinCode] = useState(squadCode);
+  const [mode, setMode] = useState<"khatam" | "shared">("khatam");
+  const [sharedGoal, setSharedGoal] = useState<WirdGoal>(goal);
+  const [selectedPara, setSelectedPara] = useState("");
+  const [shareOpen, setShareOpen] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const circle = demo ? demoSquad : live.data;
+  const me = circle?.members.find(
+    ({ name }) =>
+      name.toLowerCase() === (demo ? demoMemberName : myName).toLowerCase(),
   );
+  const progress = circle && circleProgress(circle);
+  const effectiveGoal = circle ? circleGoal(circle) : sharedGoal;
+  const readToday = readingLog[todayKey]?.[effectiveGoal.unit]?.length ?? 0;
+  const khatam = circle?.goalMode === "khatam";
+  const claimed = circle?.portions ?? [];
+  const unclaimed = Array.from({ length: 30 }, (_, index) => index + 1).filter(
+    (number) => !claimed.some(({ juzNumber }) => juzNumber === number),
+  );
+  const pending =
+    create.isPending ||
+    join.isPending ||
+    portion.isPending ||
+    checkIn.isPending ||
+    cover.isPending;
 
-  if (!activeSquad) {
-    return (
-      <div className="rise space-y-5" data-testid="screen-squad-empty">
-        <div className="px-1">
-          <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
-            Khatam Circle · 2–30 Members
-          </p>
-          <h1 className="font-display mt-1 text-2xl sm:text-3xl">
-            Finish a Khatam together.
-          </h1>
-          <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-muted-foreground">
-            Create a private group for friends or family, share a join code, and track your collective Quran goal. Step in to cover a member's Ruku when their day gets busy.
-          </p>
-        </div>
-        {renderCreateJoinCard(false)}
-      </div>
+  const saveCircle = (updated: SquadDetail) => {
+    queryClient.setQueryData(getGetSquadQueryKey(updated.code), updated);
+  };
+  const openForm = (type: "create" | "join") => {
+    setJoinCode(squadCode);
+    setDisplayName(demo ? demoMemberName : (myName || profileName).slice(0, 24));
+    setError("");
+    setForm(type);
+  };
+  const handleError = (cause: unknown) =>
+    setError(
+      cause instanceof Error
+        ? cause.message
+        : "Couldn’t update the Circle. Please try again.",
     );
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setError("");
+    const name = displayName.trim();
+    try {
+      if (demo) {
+        setDemoMemberName(name);
+        if (form === "create") {
+          setDemoSquad({
+            id: 0,
+            name: circleName.trim(),
+            code: "DEMO30",
+            streakDays: 0,
+            completedRukus: 0,
+            totalRukus: 556,
+            goalMode: mode,
+            goal: mode === "shared" ? sharedGoal : { unit: "para", target: 30 },
+            portions: [],
+            members: appendMember([], name, true),
+            completedUnits: 0,
+            targetUnits: mode === "shared" ? sharedGoal.target : 30,
+            khatamPercent: 0,
+          });
+        } else if (
+          !circle?.members.some(
+            (member) => member.name.toLowerCase() === name.toLowerCase(),
+          )
+        ) {
+          setDemoSquad((previous) => ({
+            ...previous,
+            members: appendMember(previous.members, name),
+          }));
+        }
+      } else {
+        const updated =
+          form === "create"
+            ? await create.mutateAsync({
+                data: {
+                  squadName: circleName.trim(),
+                  memberName: name,
+                  goalMode: mode,
+                  goal: mode === "shared" ? sharedGoal : undefined,
+                },
+              })
+            : await join.mutateAsync({
+                code: joinCode,
+                data: { memberName: name },
+              });
+        setMyName(name);
+        setSquadCode(updated.code);
+        saveCircle(updated);
+      }
+      setForm(null);
+    } catch (cause) {
+      handleError(cause);
+    }
+  }
+
+  async function changePortion(
+    juzNumber: number,
+    action: CirclePortionInput["action"],
+  ) {
+    if (!circle || !me) return;
+    setError("");
+    try {
+      if (demo) {
+        const existing = claimed.find((value) => value.juzNumber === juzNumber);
+        const portions =
+          action === "claim" && !existing
+            ? [...claimed, { juzNumber, memberId: me.id, completedById: null }]
+            : claimed.map((value) =>
+                value.juzNumber === juzNumber && action !== "claim"
+                  ? { ...value, completedById: me.id }
+                  : value,
+              );
+        const completedUnits = portions.filter(
+          (value) => value.completedById !== null,
+        ).length;
+        setDemoSquad({
+          ...circle,
+          portions,
+          completedUnits,
+          khatamPercent: Math.round((completedUnits / 30) * 1000) / 10,
+        });
+      } else {
+        saveCircle(
+          await portion.mutateAsync({
+            code: circle.code,
+            data: { juzNumber, memberId: me.id, action },
+          }),
+        );
+      }
+      setSelectedPara("");
+    } catch (cause) {
+      handleError(cause);
+    }
+  }
+
+  async function logReading(targetId?: number) {
+    if (!circle || !me) return;
+    setError("");
+    try {
+      if (demo) {
+        const id = targetId ?? me.id;
+        const count = targetId
+          ? effectiveGoal.target
+          : Math.min(readToday, effectiveGoal.target);
+        const members = circle.members.map((member) =>
+          member.id === id
+            ? {
+                ...member,
+                unitsReadToday: count,
+                status: targetId
+                  ? ("covered" as const)
+                  : count >= effectiveGoal.target
+                    ? ("done" as const)
+                    : ("pending" as const),
+                coveredBy: targetId ? me.name : null,
+              }
+            : member,
+        );
+        const completedUnits = members.reduce(
+          (total, member) => total + (member.unitsReadToday ?? 0),
+          0,
+        );
+        const targetUnits = members.length * effectiveGoal.target;
+        setDemoSquad({
+          ...circle,
+          members,
+          completedUnits,
+          targetUnits,
+          khatamPercent: Math.round((completedUnits / targetUnits) * 100),
+        });
+      } else {
+        const updated = targetId
+          ? await cover.mutateAsync({
+              code: circle.code,
+              data: { targetMemberId: targetId, coveredByName: me.name },
+            })
+          : await checkIn.mutateAsync({
+              code: circle.code,
+              data: {
+                memberId: me.id,
+                unitsRead: Math.min(readToday, effectiveGoal.target),
+                status: readToday >= effectiveGoal.target ? "done" : "pending",
+                rukusDelta:
+                  circle.goalMode === "legacy" || !circle.goalMode
+                    ? Math.min(readToday, 5)
+                    : undefined,
+              },
+            });
+        saveCircle(updated);
+      }
+      setMessage(
+        targetId ? "Portion covered." : "Reading logged for your Circle.",
+      );
+    } catch (cause) {
+      handleError(cause);
+    }
+  }
+
+  async function copyInvite() {
+    if (!circle) return;
+    setError("");
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set("squad", circle.code);
+      url.searchParams.set("tab", "circle");
+      await navigator.clipboard.writeText(url.toString());
+      setMessage("Invite link copied.");
+    } catch {
+      setError("Copy the join code shown on the card to invite someone.");
+    }
   }
 
   return (
-    <div className="rise space-y-5" data-testid="screen-squad">
-      {/* Centerpiece SVG Progress Ring Card */}
-      <section className="rounded-2xl border border-black/8 bg-card p-4 dark:border-white/10 sm:p-6">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
-            {activeSquad.name} · {paused ? "Streak frozen" : `${activeSquad.streakDays}-day streak`}
-          </p>
-          {!demo && (
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              data-testid="button-new-circle"
-              className="ease-quiet inline-flex items-center gap-1 rounded-full border border-black/8 px-3 py-1 text-xs text-muted-foreground hover:border-primary/40 hover:text-foreground dark:border-white/10"
-            >
-              <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
-              New Circle
-            </button>
-          )}
-        </div>
-
-        <div className="mt-6 flex flex-col items-center text-center">
-          <CenterpieceKhatamRing percent={activeSquad.khatamPercent} />
-          <h1
-            className="font-display mt-5 text-2xl sm:text-3xl"
-            data-testid="text-khatam-heading"
-          >
-            Khatam Circle · {Math.round(activeSquad.khatamPercent)}% Complete
+    <div className="space-y-3.5">
+      {!circle || !progress ? (
+        <section className={cn(panel, "p-4 sm:p-5")}>
+          <span className="grid size-11 place-items-center rounded-xl bg-primary/8 text-primary">
+            <Users className="size-5" />
+          </span>
+          <h1 className="font-display mt-3 text-4xl leading-none">
+            Khatam Circle
           </h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {activeSquad.completedRukus} of {activeSquad.totalRukus} Rukus read together
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            Make a private Circle for 2–30+ friends or family. Share a join
+            code, split Paras or a daily goal, and cover each other’s portions
+            when someone is busy.
           </p>
-
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+          {live.isFetching && (
+            <p role="status" className="mt-3 text-sm text-muted-foreground">
+              Loading Circle…
+            </p>
+          )}
+          {live.isError && (
+            <p role="alert" className="mt-3 text-sm text-destructive">
+              Couldn’t open that Circle. Check the join code and try again.
+            </p>
+          )}
+          <div className="mt-4 flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={handleCopyCode}
-              data-testid="button-copy-squad-code"
-              className="ease-quiet inline-flex items-center gap-1.5 rounded-full border border-black/8 bg-background px-3.5 py-1.5 text-xs text-muted-foreground hover:border-primary/40 hover:text-foreground dark:border-white/10"
+              onClick={() => openForm("create")}
+              className={primaryButton}
             >
-              {copied ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-primary" strokeWidth={1.5} />
-                  Invite link copied
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  Share code:{" "}
-                  <span className="font-mono font-medium text-foreground">
-                    {activeSquad.code}
-                  </span>
-                </>
-              )}
+              Create Circle <ArrowRight className="size-4" />
             </button>
-
             <button
               type="button"
-              onClick={() => setShareOpen(true)}
-              data-testid="button-squad-share-milestone"
-              className="ease-quiet inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-3.5 py-1.5 text-xs font-medium text-accent hover:bg-accent/15"
+              onClick={() => openForm("join")}
+              className={quietButton}
             >
-              <Share2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-              Share Milestone
+              Join with a code
             </button>
           </div>
-        </div>
-      </section>
-
-      {coverBanner && (
-        <div
-          className="rise flex items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-card px-5 py-3.5 text-sm"
-          data-testid="banner-cover-notice"
-        >
-          <span>{coverBanner}</span>
-          <button
-            type="button"
-            onClick={() => setCoverBanner(null)}
-            className="text-xs text-muted-foreground hover:text-foreground"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {/* Member Cards */}
-      <section className="space-y-2.5" data-testid="list-squad-members">
-        <div className="flex items-center justify-between gap-2 px-1">
-          <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
-            Circle Members ({activeSquad.members.length} of 30 max)
-          </p>
-          {activeSquad.members.length < 30 && (
-            <button
-              type="button"
-              onClick={() => {
-                setAddMemberError(null);
-                setAddingMember((v) => !v);
-              }}
-              data-testid="button-toggle-add-member"
-              className="ease-quiet inline-flex items-center gap-1 rounded-full border border-black/8 bg-card px-3 py-1 text-xs font-medium text-foreground hover:border-primary/40 dark:border-white/10"
-            >
-              <UserPlus className="h-3.5 w-3.5 text-primary" strokeWidth={1.5} />
-              Add Member
-            </button>
-          )}
-        </div>
-
-        {addingMember && (
-          <form
-            onSubmit={handleAddMember}
-            data-testid="form-add-member"
-            className="rise flex flex-wrap items-center gap-2 rounded-2xl border border-primary/30 bg-card p-3.5"
-          >
-            <input
-              type="text"
-              maxLength={24}
-              placeholder="Friend or family member's name"
-              value={newMemberName}
-              onChange={(e) =>
-                setNewMemberName(
-                  e.target.value.replace(/<[^>]*>/g, "").slice(0, 24),
-                )
-              }
-              data-testid="input-add-member-name"
-              className="h-9 min-w-[160px] flex-1 rounded-xl border border-black/10 bg-background px-3 text-sm outline-none focus:border-primary dark:border-white/15"
-            />
-            <button
-              type="submit"
-              disabled={joinSquad.isPending}
-              data-testid="button-submit-add-member"
-              className="ease-quiet h-9 rounded-full bg-primary px-4 text-xs font-medium text-primary-foreground hover:opacity-95 disabled:opacity-50"
-            >
-              {joinSquad.isPending ? "Adding..." : "Add"}
-            </button>
-            {addMemberError && (
-              <p className="w-full text-xs text-destructive">{addMemberError}</p>
-            )}
-          </form>
-        )}
-        {activeSquad.members.map((m) => {
-          const isPending = m.status === "pending";
-          const isDone = m.status === "done";
-          const isCovered = m.status === "covered";
-          const isPaused = m.status === "paused";
-
-          return (
-            <div
-              key={m.id}
-              data-testid={`row-squad-${m.name.toLowerCase()}`}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/8 bg-card px-4 py-3.5 dark:border-white/10 sm:px-5"
-            >
-              <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-black/8 bg-muted/60 text-xs font-medium dark:border-white/10">
-                  {m.initials}
-                </span>
-                <div>
-                  <p className="text-sm font-medium text-foreground">{m.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {isDone &&
-                      `Read today${m.completedTodayAt ? ` · ${m.completedTodayAt}` : ""}`}
-                    {isCovered && `Covered by ${m.coveredBy ?? "teammate"}`}
-                    {isPaused && "Excused / travel pause"}
-                    {isPending && "Has not read yet today"}
-                  </p>
-                </div>
+        </section>
+      ) : (
+        <>
+          <section className="rounded-3xl border border-wird-cover bg-wird-cover p-4 text-cover-ink sm:p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-cover-ink/75">
+                  {khatam
+                    ? "Complete Khatam"
+                    : circle.goalMode === "shared"
+                      ? "Shared daily goal"
+                      : "Khatam Circle"}
+                </p>
+                <h1 className="font-display mt-1 break-words text-4xl leading-tight">
+                  {circle.name}
+                </h1>
               </div>
-
-              {isPending ? (
+              <button
+                type="button"
+                onClick={() => setShareOpen(true)}
+                aria-label="Share Circle card"
+                className="grid size-11 shrink-0 place-items-center rounded-xl border border-white/25 hover:bg-white/10"
+              >
+                <Share2 className="size-4" />
+              </button>
+            </div>
+            <div className="mt-4 flex items-end justify-between gap-2">
+              <div>
+                <p className="text-2xl font-bold leading-none tabular-nums">
+                  {progress.percent}%
+                </p>
+                <p className="mt-1 text-sm text-cover-ink/85">
+                  {progress.completed} / {progress.target}{" "}
+                  {progress.unit.toLowerCase()}{" "}
+                  {khatam ? "complete" : "read together"}
+                </p>
+              </div>
+              <span className="text-xs text-cover-ink/85">
+                {circle.members.length}{" "}
+                {circle.members.length === 1 ? "member" : "members"}
+              </span>
+            </div>
+            <div
+              role="progressbar"
+              aria-label="Circle progress"
+              aria-valuenow={progress.percent}
+              className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/20"
+            >
+              <div
+                className="h-full rounded-full bg-wird-gold"
+                style={{ width: progress.percent + "%" }}
+              />
+            </div>
+            <div className="mt-4 flex items-center justify-between gap-2">
+              <span className="rounded-lg border border-white/25 px-3 py-2 font-mono text-xs tracking-widest">
+                {circle.code}
+              </span>
+              {me ? (
                 <button
                   type="button"
-                  onClick={() => handleCover(m)}
-                  disabled={coverRuku.isPending}
-                  data-testid={`button-cover-${m.name.toLowerCase()}`}
-                  className="ease-quiet inline-flex items-center gap-1.5 rounded-full border border-accent/50 bg-accent/10 px-3.5 py-1.5 text-xs font-medium text-accent hover:bg-accent/15 disabled:opacity-50"
+                  onClick={copyInvite}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-wird-gold px-3 text-xs font-bold text-wird-gold-ink hover:bg-wird-gold/90"
                 >
-                  <HandHelping className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  Cover Ruku
+                  <Link2 className="size-4" /> Copy invite
                 </button>
-              ) : isDone || isCovered ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/8 px-3 py-1 text-xs font-medium text-primary">
-                  <Check className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  {isCovered ? "Covered" : "Done"}
-                </span>
-              ) : isPaused ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent/10 px-3 py-1 text-xs text-accent">
-                  <PauseCircle className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  Paused
-                </span>
-              ) : null}
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => openForm("join")}
+                  className="min-h-10 rounded-lg bg-wird-gold px-3 text-xs font-bold text-wird-gold-ink"
+                >
+                  Join Circle
+                </button>
+              )}
             </div>
-          );
-        })}
-      </section>
-
-      {/* Create / Join Drawer Modal */}
-      {drawerOpen &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
-            role="dialog"
-            aria-modal="true"
-            aria-label={drawerTab === "create" ? "Create Khatam Circle" : "Join Khatam Circle"}
-            data-testid="modal-circle-create-join"
-            onClick={() => setDrawerOpen(false)}
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="max-h-[90dvh] w-full max-w-md overflow-y-auto"
+          </section>
+          {khatam ? (
+            <section className={panel}>
+              <h2 className="font-display text-2xl">Para assignments</h2>
+              {me && unclaimed.length > 0 && (
+                <div className="mt-3 flex gap-2">
+                  <Select value={selectedPara} onValueChange={setSelectedPara}>
+                    <SelectTrigger
+                      aria-label="Unclaimed Para"
+                      className="h-11 min-w-0 flex-1 rounded-xl bg-background shadow-none"
+                    >
+                      <SelectValue placeholder="Choose an unclaimed Para" />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-56">
+                      {unclaimed.map((number) => (
+                        <SelectItem key={number} value={String(number)}>
+                          Para {number} · {JUZ_NAMES[number - 1]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <button
+                    type="button"
+                    disabled={!selectedPara || pending}
+                    onClick={() => changePortion(Number(selectedPara), "claim")}
+                    className={primaryButton}
+                  >
+                    Claim
+                  </button>
+                </div>
+              )}
+              {claimed.length === 0 && (
+                <p className="mt-3 text-sm text-muted-foreground">
+                  No Paras claimed yet.
+                </p>
+              )}
+              <ul className="mt-2 divide-y divide-border">
+                {[...claimed]
+                  .sort((a, b) => a.juzNumber - b.juzNumber)
+                  .map((value) => {
+                    const owner = circle.members.find(
+                      ({ id }) => id === value.memberId,
+                    );
+                    const reader = circle.members.find(
+                      ({ id }) => id === value.completedById,
+                    );
+                    const isMine = me?.id === value.memberId;
+                    const label = reader
+                      ? reader.id === value.memberId
+                        ? "Complete"
+                        : "Covered by " + reader.name
+                      : isMine
+                        ? "Your portion"
+                        : (owner?.name ?? "Claimed");
+                    return (
+                      <li
+                        key={value.juzNumber}
+                        className="flex flex-wrap items-center gap-x-2 py-2"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            openReader("para", value.juzNumber);
+                            window.scrollTo({ top: 0 });
+                          }}
+                          className="group flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg text-left hover:text-primary"
+                        >
+                          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/8 text-xs font-bold text-primary">
+                            {reader ? (
+                              <Check className="size-4" />
+                            ) : (
+                              value.juzNumber
+                            )}
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-semibold">
+                              Para {value.juzNumber} ·{" "}
+                              {JUZ_NAMES[value.juzNumber - 1]}
+                            </span>
+                            <span className="block text-xs text-muted-foreground">
+                              {label}
+                            </span>
+                          </span>
+                          <ChevronRight className="ml-auto size-4 shrink-0" />
+                        </button>
+                        {me &&
+                          !reader &&
+                          completedParas.includes(value.juzNumber) && (
+                            <button
+                              type="button"
+                              disabled={pending}
+                              onClick={() =>
+                                changePortion(
+                                  value.juzNumber,
+                                  isMine ? "complete" : "cover",
+                                )
+                              }
+                              className={quietButton}
+                            >
+                              {isMine ? "Log completion" : "Cover portion"}
+                            </button>
+                          )}
+                      </li>
+                    );
+                  })}
+              </ul>
+            </section>
+          ) : (
+            <section className={panel}>
+              <h2 className="font-display text-2xl">Today’s shared reading</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {goalLabel(effectiveGoal)} per member
+              </p>
+              {me && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className={quietButton}
+                    onClick={() => {
+                      openReader(
+                        effectiveGoal.unit === "ayah"
+                          ? "surah"
+                          : effectiveGoal.unit,
+                      );
+                      window.scrollTo({ top: 0 });
+                    }}
+                  >
+                    <BookOpen className="size-4" /> Open reader
+                  </button>
+                  <button
+                    type="button"
+                    className={primaryButton}
+                    disabled={
+                      pending ||
+                      !readToday ||
+                      me.status === "done" ||
+                      me.status === "covered" ||
+                      readToday <= (me.unitsReadToday ?? 0)
+                    }
+                    onClick={() => logReading()}
+                  >
+                    Log reading ({readToday})
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
+          <section className={panel}>
+            <h2 className="font-display text-2xl">Members</h2>
+            <ul className="mt-2 divide-y divide-border">
+              {circle.members.map((member) => (
+                <li
+                  key={member.id}
+                  className="flex flex-wrap items-center gap-3 py-2"
+                >
+                  <span className="grid size-9 place-items-center rounded-full border border-border bg-background text-xs font-bold text-primary">
+                    {member.initials}
+                  </span>
+                  <span className="min-w-0 flex-1 text-sm font-semibold">
+                    {member.name}
+                    {member.isHost && (
+                      <span className="ml-1 text-xs font-normal text-muted-foreground">
+                        {" "}
+                        · Host
+                      </span>
+                    )}
+                  </span>
+                  {!khatam && (
+                    <span className="text-xs text-muted-foreground">
+                      {member.status === "done"
+                        ? "Complete"
+                        : member.coveredBy
+                          ? "Covered by " + member.coveredBy
+                          : (member.unitsReadToday ?? member.rukusReadToday) +
+                            " / " +
+                            effectiveGoal.target}
+                    </span>
+                  )}
+                  {!khatam &&
+                    me &&
+                    member.id !== me.id &&
+                    member.status !== "done" &&
+                    member.status !== "covered" && (
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => logReading(member.id)}
+                        aria-label={
+                          "Cover " +
+                          member.name +
+                          "’s " +
+                          goalLabel(effectiveGoal)
+                        }
+                        className={quietButton}
+                      >
+                        Cover portion
+                      </button>
+                    )}
+                </li>
+              ))}
+            </ul>
+          </section>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={quietButton}
+              onClick={() => openForm("create")}
             >
-              {renderCreateJoinCard(true)}
+              Create another Circle
+            </button>
+            <button
+              type="button"
+              className={quietButton}
+              onClick={() => openForm("join")}
+            >
+              Join with a code
+            </button>
+          </div>
+        </>
+      )}
+      {message && (
+        <p role="status" className="text-sm text-primary">
+          {message}
+        </p>
+      )}
+      {error && !form && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <AppSheet
+        open={!!form}
+        onOpenChange={(open) => {
+          if (!open) setForm(null);
+        }}
+        title={form === "join" ? "Join a Circle" : "Create a Circle"}
+      >
+        <form
+          onSubmit={submit}
+          className="space-y-3.5 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5"
+        >
+          <label className="block text-sm font-semibold">
+            {form === "create" ? "Circle name" : "Join code"}
+            {form === "create" ? (
+              <input
+                required
+                minLength={2}
+                maxLength={32}
+                value={circleName}
+                onChange={(event) => setCircleName(event.target.value)}
+                className={cn(inputClass, "mt-1")}
+                placeholder="Fajr Circle"
+              />
+            ) : (
+              <input
+                required
+                minLength={6}
+                maxLength={10}
+                value={joinCode}
+                onChange={(event) =>
+                  setJoinCode(
+                    event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""),
+                  )
+                }
+                className={cn(inputClass, "mt-1 font-mono")}
+                placeholder="Enter the shared code"
+              />
+            )}
+          </label>
+          <label className="block text-sm font-semibold">
+            Your display name
+            <input
+              required
+              maxLength={24}
+              value={displayName}
+              onChange={(event) => setDisplayName(event.target.value)}
+              className={cn(inputClass, "mt-1")}
+              autoComplete="nickname"
+            />
+          </label>
+          {form === "create" && (
+            <div className="space-y-2">
+              <label
+                htmlFor="circle-goal-mode"
+                className="block text-sm font-semibold"
+              >
+                Circle goal mode
+              </label>
+              <Select
+                value={mode}
+                onValueChange={(value: "khatam" | "shared") => setMode(value)}
+              >
+                <SelectTrigger
+                  id="circle-goal-mode"
+                  className="h-11 rounded-xl border-border bg-background shadow-none"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="z-[60] rounded-xl bg-card">
+                  <SelectItem value="khatam">
+                    Complete Khatam (30 Paras)
+                  </SelectItem>
+                  <SelectItem value="shared">Shared Daily Goal</SelectItem>
+                </SelectContent>
+              </Select>
+              {mode === "shared" ? (
+                <GoalPicker
+                  value={sharedGoal}
+                  onChange={setSharedGoal}
+                  includeThreePages
+                />
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Members claim Paras and read them together toward one Khatam.
+                </p>
+              )}
             </div>
-          </div>,
-          document.body,
-        )}
-
+          )}
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <button
+            type="submit"
+            disabled={pending}
+            className={cn(primaryButton, "w-full")}
+          >
+            {form === "create" ? "Create Circle" : "Join Circle"}
+          </button>
+        </form>
+      </AppSheet>
       <StoryCardModal
         open={shareOpen}
         onClose={() => setShareOpen(false)}

@@ -10,6 +10,10 @@
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
   --color-ring: hsl(var(--ring));
+  --color-wird-cover: var(--wird-cover);
+  --color-cover-ink: var(--wird-cover-ink);
+  --color-wird-gold: var(--wird-gold);
+  --color-wird-gold-ink: var(--wird-gold-ink);
 
   --color-card: hsl(var(--card));
   --color-card-foreground: hsl(var(--card-foreground));
@@ -68,6 +72,16 @@
 
 /* LIGHT MODE */
 :root {
+  --wird-cover: #0e3f32;
+  --wird-cover-ink: #f9f7f2;
+  --wird-gold: #e3bf83;
+  --wird-gold-ink: #0e3f32;
+  --wird-paper: #f5eedb;
+  --wird-paper-ink: #20362c;
+  --wird-paper-muted: #4c5f53;
+  --wird-paper-rule: #a78a5e;
+  --wird-paper-edge: #c9b58d;
+
   --button-outline: rgba(0, 0, 0, 0.1);
   --badge-outline: rgba(0, 0, 0, 0.05);
 
@@ -78,64 +92,64 @@
   --elevate-1: rgba(0, 0, 0, 0.03);
   --elevate-2: rgba(0, 0, 0, 0.08);
 
-  --background: 43 41% 96%;
+  --background: 43 37% 96%;
 
   --foreground: 120 4% 10%;
 
-  --border: 120 4% 10% / 0.08;
+  --border: 160 23% 18% / 0.13;
 
   --card: 0 0% 100%;
 
-  --card-foreground: 120 4% 10%;
+  --card-foreground: var(--foreground);
 
-  --card-border: 120 4% 10% / 0.08;
+  --card-border: var(--border);
 
-  --sidebar: 43 41% 96%;
+  --sidebar: 164 64% 15%;
 
-  --sidebar-foreground: 120 4% 10%;
+  --sidebar-foreground: 38 100% 95%;
 
-  --sidebar-border: 120 4% 10% / 0.08;
+  --sidebar-border: 38 100% 95% / 0.15;
 
-  --sidebar-primary: 164 64% 15%;
+  --sidebar-primary: 38 63% 70%;
 
-  --sidebar-primary-foreground: 43 41% 96%;
+  --sidebar-primary-foreground: 164 64% 15%;
 
-  --sidebar-accent: 40 30% 92%;
+  --sidebar-accent: 161 43% 23%;
 
-  --sidebar-accent-foreground: 120 4% 10%;
+  --sidebar-accent-foreground: var(--sidebar-foreground);
 
-  --sidebar-ring: 164 64% 15%;
+  --sidebar-ring: var(--sidebar-primary);
 
   --popover: 0 0% 100%;
 
-  --popover-foreground: 120 4% 10%;
+  --popover-foreground: var(--foreground);
 
-  --popover-border: 120 4% 10% / 0.08;
+  --popover-border: var(--border);
 
   --primary: 164 64% 15%;
 
-  --primary-foreground: 43 41% 96%;
+  --primary-foreground: 43 37% 96%;
 
   --secondary: 40 30% 92%;
 
-  --secondary-foreground: 120 4% 10%;
+  --secondary-foreground: var(--foreground);
 
   --muted: 40 28% 93%;
 
-  --muted-foreground: 120 3% 40%;
+  --muted-foreground: 153 7% 36%;
 
-  --accent: 36 49% 48%;
+  --accent: 37 55% 32%;
 
-  --accent-foreground: 43 41% 96%;
+  --accent-foreground: var(--primary-foreground);
 
   --destructive: 4 58% 44%;
 
-  --destructive-foreground: 43 41% 96%;
+  --destructive-foreground: 42.8571 36.8421% 96.2745%;
 
-  --input: 120 4% 10% / 0.14;
-  --ring: 164 64% 15%;
-  --chart-1: 164 64% 15%;
-  --chart-2: 36 49% 48%;
+  --input: 160 23% 18% / 0.18;
+  --ring: 164 50% 31%;
+  --chart-1: var(--primary);
+  --chart-2: var(--accent);
   --chart-3: 120 4% 40%;
   --chart-4: 164 30% 50%;
   --chart-5: 36 40% 70%;
@@ -218,6 +232,13 @@
 }
 
 .dark {
+  --wird-cover: #10372d;
+  --wird-paper: #162c24;
+  --wird-paper-ink: #f7efdc;
+  --wird-paper-muted: #c5cfc2;
+  --wird-paper-rule: #a18b62;
+  --wird-paper-edge: #605a45;
+
   --button-outline: rgba(255, 255, 255, 0.1);
   --badge-outline: rgba(255, 255, 255, 0.05);
 
@@ -227,65 +248,65 @@
   --elevate-1: rgba(255, 255, 255, 0.04);
   --elevate-2: rgba(255, 255, 255, 0.09);
 
-  --background: 150 10% 6%;
+  --background: 160 10% 6%;
 
   --foreground: 40 22% 92%;
 
   --border: 40 22% 92% / 0.08;
 
-  --card: 150 9% 9%;
+  --card: 155 13% 10%;
 
   --card-foreground: 40 22% 92%;
 
   --card-border: 40 22% 92% / 0.08;
 
-  --sidebar: 150 9% 9%;
+  --sidebar: 164 55% 14%;
 
   --sidebar-foreground: 40 22% 92%;
 
   --sidebar-border: 40 22% 92% / 0.08;
 
-  --sidebar-primary: 161 40% 39%;
+  --sidebar-primary: 38 63% 70%;
 
-  --sidebar-primary-foreground: 150 10% 6%;
+  --sidebar-primary-foreground: 164 64% 15%;
 
-  --sidebar-accent: 150 8% 13%;
+  --sidebar-accent: 160 37% 21%;
 
   --sidebar-accent-foreground: 40 22% 92%;
 
-  --sidebar-ring: 161 40% 39%;
+  --sidebar-ring: var(--sidebar-primary);
 
-  --popover: 150 9% 9%;
+  --popover: var(--card);
 
   --popover-foreground: 40 22% 92%;
 
   --popover-border: 40 22% 92% / 0.1;
 
-  --primary: 161 40% 39%;
+  --primary: 159 43% 72%;
 
-  --primary-foreground: 150 10% 6%;
+  --primary-foreground: 160 25% 10%;
 
-  --secondary: 150 8% 13%;
+  --secondary: 155 15% 15%;
 
   --secondary-foreground: 40 22% 92%;
 
-  --muted: 150 8% 12%;
+  --muted: 155 11% 14%;
 
-  --muted-foreground: 40 8% 62%;
+  --muted-foreground: 146 8% 70%;
 
-  --accent: 38 58% 62%;
+  --accent: 38 63% 70%;
 
-  --accent-foreground: 150 10% 6%;
+  --accent-foreground: 160 25% 10%;
 
   --destructive: 4 60% 58%;
 
-  --destructive-foreground: 150 10% 6%;
+  --destructive-foreground: 160.0000 9.6774% 6.0784%;
 
   /* Used as the border around inputs. Dark mode: Should be a border that is light enough to have high contrast when rendered on a --card background. More contrast than standard --border */
   --input: 40 22% 92% / 0.16;
-  --ring: 161 40% 39%;
-  --chart-1: 161 40% 39%;
-  --chart-2: 38 58% 62%;
+  --ring: var(--primary);
+  --chart-1: var(--primary);
+  --chart-2: var(--accent);
   --chart-3: 40 8% 62%;
   --chart-4: 161 30% 60%;
   --chart-5: 38 40% 80%;
@@ -438,6 +459,95 @@
 }
 .font-display { font-family: 'Instrument Serif', Georgia, serif; font-weight: 400; letter-spacing: -0.01em; }
 .font-quran { font-family: 'Amiri', serif; line-height: 2.2; }
+
+.mushaf-paper {
+  position: relative;
+  isolation: isolate;
+  margin-inline: clamp(0.5rem, 2.5vw, 0.875rem);
+  padding: clamp(1.1rem, 4vw, 2rem);
+  border-radius: 0.75rem;
+  background:
+    linear-gradient(90deg, #713e1810, transparent 8px calc(100% - 8px), #713e1810),
+    var(--wird-paper);
+  color: var(--wird-paper-ink);
+  box-shadow: 0 2px 0 var(--wird-paper-edge), 0 5px 0 var(--wird-paper-rule);
+}
+
+.mushaf-paper::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0.44rem;
+  border: 1px solid var(--wird-paper-rule);
+  border-radius: 0.45rem;
+}
+
+.mushaf-meta {
+  color: var(--wird-paper-muted);
+}
+
+.mushaf-passage + .mushaf-passage {
+  margin-top: 1.35rem;
+}
+
+.mushaf-heading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.4rem, 2vw, 0.9rem);
+  margin-block: 0.7rem;
+  text-align: center;
+  font: 400 clamp(1.45rem, 5vw, 2.25rem) / 1.1 var(--app-font-serif);
+}
+
+.mushaf-heading::before,
+.mushaf-heading::after {
+  content: "";
+  flex: 1;
+  border-block-start: 1px solid var(--wird-paper-rule);
+}
+
+.mushaf-heading .font-quran {
+  line-height: 1.2;
+}
+
+.mushaf-ayah-active {
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, var(--wird-gold) 30%, transparent);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.mushaf-ayah-marker {
+  position: relative;
+  vertical-align: middle;
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 2rem;
+  min-block-size: 2rem;
+  margin-inline: 0.12em;
+  border: 1px solid var(--wird-paper-rule);
+  border-radius: 999px;
+  padding-inline: 0.25rem;
+  font: 600 0.8rem / 1 var(--app-font-sans);
+}
+
+.mushaf-ayah-marker::before {
+  content: "";
+  position: absolute;
+  inset: -0.3rem;
+}
+
+.mushaf-ayah-marker:hover,
+.mushaf-ayah-marker:focus-visible {
+  background: var(--wird-gold);
+  color: var(--wird-gold-ink);
+}
+
+.mushaf-ayah-marker:focus-visible {
+  outline: 2px solid var(--wird-paper-ink);
+  outline-offset: 3px;
+}
 .hairline { border: 1px solid hsl(var(--border)); }
 .ease-quiet { transition: all 150ms ease-out; }
 @keyframes paper-shimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }

@@ -50,6 +50,19 @@ export const GetQuranChapterParams = zod.object({
   "id": zod.coerce.number().int().min(getQuranChapterPathIdMin).max(getQuranChapterPathIdMax).describe('Chapter (Surah) number from 1 to 114')
 })
 
+export const getQuranChapterQueryPageMin = 1;
+export const getQuranChapterQueryPageMax = 6236;
+
+export const getQuranChapterQueryPerPageMin = 1;
+export const getQuranChapterQueryPerPageMax = 50;
+
+
+
+export const GetQuranChapterQueryParams = zod.object({
+  "page": zod.coerce.number().int().min(getQuranChapterQueryPageMin).max(getQuranChapterQueryPageMax).optional(),
+  "per_page": zod.coerce.number().int().min(getQuranChapterQueryPerPageMin).max(getQuranChapterQueryPerPageMax).optional()
+})
+
 export const GetQuranChapterResponse = zod.object({
   "chapter": zod.object({
   "id": zod.int(),
@@ -101,12 +114,25 @@ export const GetQuranChapterResponse = zod.object({
  * @summary Get verses for a specific Ruku
  */
 export const getQuranRukuPathRukuNumberMin = 1;
-export const getQuranRukuPathRukuNumberMax = 556;
+export const getQuranRukuPathRukuNumberMax = 558;
 
 
 
 export const GetQuranRukuParams = zod.object({
-  "rukuNumber": zod.coerce.number().int().min(getQuranRukuPathRukuNumberMin).max(getQuranRukuPathRukuNumberMax).describe('Ruku number from 1 to 556')
+  "rukuNumber": zod.coerce.number().int().min(getQuranRukuPathRukuNumberMin).max(getQuranRukuPathRukuNumberMax).describe('Ruku number from 1 to 558')
+})
+
+export const getQuranRukuQueryPageMin = 1;
+export const getQuranRukuQueryPageMax = 6236;
+
+export const getQuranRukuQueryPerPageMin = 1;
+export const getQuranRukuQueryPerPageMax = 50;
+
+
+
+export const GetQuranRukuQueryParams = zod.object({
+  "page": zod.coerce.number().int().min(getQuranRukuQueryPageMin).max(getQuranRukuQueryPageMax).optional(),
+  "per_page": zod.coerce.number().int().min(getQuranRukuQueryPerPageMin).max(getQuranRukuQueryPerPageMax).optional()
 })
 
 export const GetQuranRukuResponse = zod.object({
@@ -156,8 +182,108 @@ export const GetQuranPageParams = zod.object({
   "pageNumber": zod.coerce.number().int().min(getQuranPagePathPageNumberMin).max(getQuranPagePathPageNumberMax).describe('Mushaf page number from 1 to 604')
 })
 
+export const getQuranPageQueryPageMin = 1;
+export const getQuranPageQueryPageMax = 6236;
+
+export const getQuranPageQueryPerPageMin = 1;
+export const getQuranPageQueryPerPageMax = 50;
+
+
+
+export const GetQuranPageQueryParams = zod.object({
+  "page": zod.coerce.number().int().min(getQuranPageQueryPageMin).max(getQuranPageQueryPageMax).optional(),
+  "per_page": zod.coerce.number().int().min(getQuranPageQueryPerPageMin).max(getQuranPageQueryPerPageMax).optional()
+})
+
 export const GetQuranPageResponse = zod.object({
   "pageNumber": zod.int(),
+  "verses": zod.array(zod.object({
+  "id": zod.int(),
+  "verseNumber": zod.int(),
+  "verseKey": zod.string(),
+  "chapterId": zod.int(),
+  "juzNumber": zod.int(),
+  "hizbNumber": zod.int(),
+  "rukuNumber": zod.int(),
+  "pageNumber": zod.int(),
+  "textUthmani": zod.string(),
+  "translation": zod.string(),
+  "translationName": zod.string(),
+  "audioUrl": zod.string().nullable(),
+  "words": zod.array(zod.object({
+  "id": zod.int(),
+  "position": zod.int(),
+  "charTypeName": zod.string(),
+  "textUthmani": zod.string(),
+  "translation": zod.string().nullable(),
+  "transliteration": zod.string().nullable(),
+  "audioUrl": zod.string().nullable()
+}))
+})),
+  "pagination": zod.object({
+  "currentPage": zod.int(),
+  "nextPage": zod.int().nullable(),
+  "totalPages": zod.int(),
+  "totalRecords": zod.int()
+})
+})
+
+
+/**
+ * @summary Get Mushaf page and Ruku verse ranges for reading progress
+ */
+export const GetQuranReadingIndexResponse = zod.object({
+  "portions": zod.array(zod.object({
+  "unit": zod.enum(['ruku', 'page']),
+  "number": zod.int(),
+  "firstVerseId": zod.int(),
+  "versesCount": zod.int()
+}))
+})
+
+
+/**
+ * @summary List Quran Paras and verse boundaries
+ */
+export const ListQuranJuzsResponse = zod.object({
+  "juzs": zod.array(zod.object({
+  "juzNumber": zod.int(),
+  "firstVerseKey": zod.string(),
+  "lastVerseKey": zod.string(),
+  "firstVerseId": zod.int(),
+  "lastVerseId": zod.int(),
+  "versesCount": zod.int()
+}))
+})
+
+
+/**
+ * @summary Get verses for a Para
+ */
+export const getQuranJuzPathJuzNumberMin = 1;
+export const getQuranJuzPathJuzNumberMax = 30;
+
+
+
+export const GetQuranJuzParams = zod.object({
+  "juzNumber": zod.coerce.number().int().min(getQuranJuzPathJuzNumberMin).max(getQuranJuzPathJuzNumberMax)
+})
+
+export const getQuranJuzQueryPageMin = 1;
+export const getQuranJuzQueryPageMax = 6236;
+
+export const getQuranJuzQueryPerPageMin = 1;
+export const getQuranJuzQueryPerPageMax = 50;
+
+
+
+export const GetQuranJuzQueryParams = zod.object({
+  "page": zod.coerce.number().int().min(getQuranJuzQueryPageMin).max(getQuranJuzQueryPageMax).optional(),
+  "per_page": zod.coerce.number().int().min(getQuranJuzQueryPerPageMin).max(getQuranJuzQueryPerPageMax).optional()
+})
+
+export const GetQuranJuzResponse = zod.object({
+  "juzNumber": zod.int(),
   "verses": zod.array(zod.object({
   "id": zod.int(),
   "verseNumber": zod.int(),
@@ -224,12 +350,30 @@ export const createSquadBodySquadNameMax = 32;
 export const createSquadBodyMemberNameMin = 1;
 export const createSquadBodyMemberNameMax = 24;
 
+export const createSquadBodyGoalTargetMin = 1;
+export const createSquadBodyGoalTargetMax = 200;
+
+export const createSquadBodyGoalPresetIdMax = 24;
+
 
 
 export const CreateSquadBody = zod.object({
   "squadName": zod.string().min(createSquadBodySquadNameMin).max(createSquadBodySquadNameMax),
-  "memberName": zod.string().min(createSquadBodyMemberNameMin).max(createSquadBodyMemberNameMax)
+  "memberName": zod.string().min(createSquadBodyMemberNameMin).max(createSquadBodyMemberNameMax),
+  "goalMode": zod.enum(['khatam', 'shared']).optional(),
+  "goal": zod.object({
+  "unit": zod.enum(['ruku', 'page', 'para', 'surah', 'ayah']),
+  "target": zod.int().min(createSquadBodyGoalTargetMin).max(createSquadBodyGoalTargetMax),
+  "presetId": zod.string().max(createSquadBodyGoalPresetIdMax).optional()
+}).optional()
 })
+
+export const createSquadResponseGoalTargetMin = 1;
+export const createSquadResponseGoalTargetMax = 200;
+
+export const createSquadResponseGoalPresetIdMax = 24;
+
+
 
 export const CreateSquadResponse = zod.object({
   "id": zod.int(),
@@ -239,6 +383,19 @@ export const CreateSquadResponse = zod.object({
   "completedRukus": zod.int(),
   "totalRukus": zod.int(),
   "khatamPercent": zod.number(),
+  "goalMode": zod.enum(['legacy', 'khatam', 'shared']).optional(),
+  "goal": zod.object({
+  "unit": zod.enum(['ruku', 'page', 'para', 'surah', 'ayah']),
+  "target": zod.int().min(createSquadResponseGoalTargetMin).max(createSquadResponseGoalTargetMax),
+  "presetId": zod.string().max(createSquadResponseGoalPresetIdMax).optional()
+}).optional(),
+  "portions": zod.array(zod.object({
+  "juzNumber": zod.int(),
+  "memberId": zod.int(),
+  "completedById": zod.int().nullable()
+})).optional(),
+  "completedUnits": zod.int().optional(),
+  "targetUnits": zod.int().optional(),
   "members": zod.array(zod.object({
   "id": zod.int(),
   "name": zod.string(),
@@ -246,6 +403,7 @@ export const CreateSquadResponse = zod.object({
   "status": zod.enum(['done', 'pending', 'paused', 'covered']),
   "coveredBy": zod.string().nullable(),
   "completedTodayAt": zod.string().nullable(),
+  "unitsReadToday": zod.int().optional(),
   "rukusReadToday": zod.int(),
   "isHost": zod.boolean()
 }))
@@ -266,6 +424,13 @@ export const GetSquadParams = zod.object({
   "code": zod.coerce.string().min(getSquadPathCodeMin).max(getSquadPathCodeMax).regex(getSquadPathCodeRegExp).describe('Short shareable squad code')
 })
 
+export const getSquadResponseGoalTargetMin = 1;
+export const getSquadResponseGoalTargetMax = 200;
+
+export const getSquadResponseGoalPresetIdMax = 24;
+
+
+
 export const GetSquadResponse = zod.object({
   "id": zod.int(),
   "code": zod.string(),
@@ -274,6 +439,19 @@ export const GetSquadResponse = zod.object({
   "completedRukus": zod.int(),
   "totalRukus": zod.int(),
   "khatamPercent": zod.number(),
+  "goalMode": zod.enum(['legacy', 'khatam', 'shared']).optional(),
+  "goal": zod.object({
+  "unit": zod.enum(['ruku', 'page', 'para', 'surah', 'ayah']),
+  "target": zod.int().min(getSquadResponseGoalTargetMin).max(getSquadResponseGoalTargetMax),
+  "presetId": zod.string().max(getSquadResponseGoalPresetIdMax).optional()
+}).optional(),
+  "portions": zod.array(zod.object({
+  "juzNumber": zod.int(),
+  "memberId": zod.int(),
+  "completedById": zod.int().nullable()
+})).optional(),
+  "completedUnits": zod.int().optional(),
+  "targetUnits": zod.int().optional(),
   "members": zod.array(zod.object({
   "id": zod.int(),
   "name": zod.string(),
@@ -281,6 +459,7 @@ export const GetSquadResponse = zod.object({
   "status": zod.enum(['done', 'pending', 'paused', 'covered']),
   "coveredBy": zod.string().nullable(),
   "completedTodayAt": zod.string().nullable(),
+  "unitsReadToday": zod.int().optional(),
   "rukusReadToday": zod.int(),
   "isHost": zod.boolean()
 }))
@@ -310,6 +489,13 @@ export const JoinSquadBody = zod.object({
   "memberName": zod.string().min(joinSquadBodyMemberNameMin).max(joinSquadBodyMemberNameMax)
 })
 
+export const joinSquadResponseGoalTargetMin = 1;
+export const joinSquadResponseGoalTargetMax = 200;
+
+export const joinSquadResponseGoalPresetIdMax = 24;
+
+
+
 export const JoinSquadResponse = zod.object({
   "id": zod.int(),
   "code": zod.string(),
@@ -318,6 +504,19 @@ export const JoinSquadResponse = zod.object({
   "completedRukus": zod.int(),
   "totalRukus": zod.int(),
   "khatamPercent": zod.number(),
+  "goalMode": zod.enum(['legacy', 'khatam', 'shared']).optional(),
+  "goal": zod.object({
+  "unit": zod.enum(['ruku', 'page', 'para', 'surah', 'ayah']),
+  "target": zod.int().min(joinSquadResponseGoalTargetMin).max(joinSquadResponseGoalTargetMax),
+  "presetId": zod.string().max(joinSquadResponseGoalPresetIdMax).optional()
+}).optional(),
+  "portions": zod.array(zod.object({
+  "juzNumber": zod.int(),
+  "memberId": zod.int(),
+  "completedById": zod.int().nullable()
+})).optional(),
+  "completedUnits": zod.int().optional(),
+  "targetUnits": zod.int().optional(),
   "members": zod.array(zod.object({
   "id": zod.int(),
   "name": zod.string(),
@@ -325,6 +524,7 @@ export const JoinSquadResponse = zod.object({
   "status": zod.enum(['done', 'pending', 'paused', 'covered']),
   "coveredBy": zod.string().nullable(),
   "completedTodayAt": zod.string().nullable(),
+  "unitsReadToday": zod.int().optional(),
   "rukusReadToday": zod.int(),
   "isHost": zod.boolean()
 }))
@@ -345,6 +545,9 @@ export const CheckInSquadMemberParams = zod.object({
   "code": zod.coerce.string().min(checkInSquadMemberPathCodeMin).max(checkInSquadMemberPathCodeMax).regex(checkInSquadMemberPathCodeRegExp).describe('Short shareable squad code')
 })
 
+export const checkInSquadMemberBodyUnitsReadMin = 0;
+export const checkInSquadMemberBodyUnitsReadMax = 200;
+
 export const checkInSquadMemberBodyRukusDeltaMin = 0;
 export const checkInSquadMemberBodyRukusDeltaMax = 5;
 
@@ -353,8 +556,16 @@ export const checkInSquadMemberBodyRukusDeltaMax = 5;
 export const CheckInSquadMemberBody = zod.object({
   "memberId": zod.int(),
   "status": zod.enum(['done', 'paused', 'pending']),
+  "unitsRead": zod.int().min(checkInSquadMemberBodyUnitsReadMin).max(checkInSquadMemberBodyUnitsReadMax).optional(),
   "rukusDelta": zod.int().min(checkInSquadMemberBodyRukusDeltaMin).max(checkInSquadMemberBodyRukusDeltaMax).optional()
 })
+
+export const checkInSquadMemberResponseGoalTargetMin = 1;
+export const checkInSquadMemberResponseGoalTargetMax = 200;
+
+export const checkInSquadMemberResponseGoalPresetIdMax = 24;
+
+
 
 export const CheckInSquadMemberResponse = zod.object({
   "id": zod.int(),
@@ -364,6 +575,19 @@ export const CheckInSquadMemberResponse = zod.object({
   "completedRukus": zod.int(),
   "totalRukus": zod.int(),
   "khatamPercent": zod.number(),
+  "goalMode": zod.enum(['legacy', 'khatam', 'shared']).optional(),
+  "goal": zod.object({
+  "unit": zod.enum(['ruku', 'page', 'para', 'surah', 'ayah']),
+  "target": zod.int().min(checkInSquadMemberResponseGoalTargetMin).max(checkInSquadMemberResponseGoalTargetMax),
+  "presetId": zod.string().max(checkInSquadMemberResponseGoalPresetIdMax).optional()
+}).optional(),
+  "portions": zod.array(zod.object({
+  "juzNumber": zod.int(),
+  "memberId": zod.int(),
+  "completedById": zod.int().nullable()
+})).optional(),
+  "completedUnits": zod.int().optional(),
+  "targetUnits": zod.int().optional(),
   "members": zod.array(zod.object({
   "id": zod.int(),
   "name": zod.string(),
@@ -371,6 +595,7 @@ export const CheckInSquadMemberResponse = zod.object({
   "status": zod.enum(['done', 'pending', 'paused', 'covered']),
   "coveredBy": zod.string().nullable(),
   "completedTodayAt": zod.string().nullable(),
+  "unitsReadToday": zod.int().optional(),
   "rukusReadToday": zod.int(),
   "isHost": zod.boolean()
 }))
@@ -401,6 +626,13 @@ export const CoverFriendRukuBody = zod.object({
   "coveredByName": zod.string().min(coverFriendRukuBodyCoveredByNameMin).max(coverFriendRukuBodyCoveredByNameMax)
 })
 
+export const coverFriendRukuResponseGoalTargetMin = 1;
+export const coverFriendRukuResponseGoalTargetMax = 200;
+
+export const coverFriendRukuResponseGoalPresetIdMax = 24;
+
+
+
 export const CoverFriendRukuResponse = zod.object({
   "id": zod.int(),
   "code": zod.string(),
@@ -409,6 +641,19 @@ export const CoverFriendRukuResponse = zod.object({
   "completedRukus": zod.int(),
   "totalRukus": zod.int(),
   "khatamPercent": zod.number(),
+  "goalMode": zod.enum(['legacy', 'khatam', 'shared']).optional(),
+  "goal": zod.object({
+  "unit": zod.enum(['ruku', 'page', 'para', 'surah', 'ayah']),
+  "target": zod.int().min(coverFriendRukuResponseGoalTargetMin).max(coverFriendRukuResponseGoalTargetMax),
+  "presetId": zod.string().max(coverFriendRukuResponseGoalPresetIdMax).optional()
+}).optional(),
+  "portions": zod.array(zod.object({
+  "juzNumber": zod.int(),
+  "memberId": zod.int(),
+  "completedById": zod.int().nullable()
+})).optional(),
+  "completedUnits": zod.int().optional(),
+  "targetUnits": zod.int().optional(),
   "members": zod.array(zod.object({
   "id": zod.int(),
   "name": zod.string(),
@@ -416,6 +661,69 @@ export const CoverFriendRukuResponse = zod.object({
   "status": zod.enum(['done', 'pending', 'paused', 'covered']),
   "coveredBy": zod.string().nullable(),
   "completedTodayAt": zod.string().nullable(),
+  "unitsReadToday": zod.int().optional(),
+  "rukusReadToday": zod.int(),
+  "isHost": zod.boolean()
+}))
+})
+
+
+/**
+ * @summary Claim, complete, or cover a Para in a Khatam Circle
+ */
+export const UpdateCirclePortionParams = zod.object({
+  "code": zod.coerce.string()
+})
+
+export const updateCirclePortionBodyJuzNumberMin = 1;
+export const updateCirclePortionBodyJuzNumberMax = 30;
+
+export const updateCirclePortionBodyMemberIdMin = 1;
+
+
+
+export const UpdateCirclePortionBody = zod.object({
+  "juzNumber": zod.int().min(updateCirclePortionBodyJuzNumberMin).max(updateCirclePortionBodyJuzNumberMax),
+  "memberId": zod.int().min(updateCirclePortionBodyMemberIdMin),
+  "action": zod.enum(['claim', 'complete', 'cover'])
+})
+
+export const updateCirclePortionResponseGoalTargetMin = 1;
+export const updateCirclePortionResponseGoalTargetMax = 200;
+
+export const updateCirclePortionResponseGoalPresetIdMax = 24;
+
+
+
+export const UpdateCirclePortionResponse = zod.object({
+  "id": zod.int(),
+  "code": zod.string(),
+  "name": zod.string(),
+  "streakDays": zod.int(),
+  "completedRukus": zod.int(),
+  "totalRukus": zod.int(),
+  "khatamPercent": zod.number(),
+  "goalMode": zod.enum(['legacy', 'khatam', 'shared']).optional(),
+  "goal": zod.object({
+  "unit": zod.enum(['ruku', 'page', 'para', 'surah', 'ayah']),
+  "target": zod.int().min(updateCirclePortionResponseGoalTargetMin).max(updateCirclePortionResponseGoalTargetMax),
+  "presetId": zod.string().max(updateCirclePortionResponseGoalPresetIdMax).optional()
+}).optional(),
+  "portions": zod.array(zod.object({
+  "juzNumber": zod.int(),
+  "memberId": zod.int(),
+  "completedById": zod.int().nullable()
+})).optional(),
+  "completedUnits": zod.int().optional(),
+  "targetUnits": zod.int().optional(),
+  "members": zod.array(zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "initials": zod.string(),
+  "status": zod.enum(['done', 'pending', 'paused', 'covered']),
+  "coveredBy": zod.string().nullable(),
+  "completedTodayAt": zod.string().nullable(),
+  "unitsReadToday": zod.int().optional(),
   "rukusReadToday": zod.int(),
   "isHost": zod.boolean()
 }))

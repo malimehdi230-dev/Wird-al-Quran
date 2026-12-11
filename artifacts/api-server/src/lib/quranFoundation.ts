@@ -456,29 +456,143 @@ export async function getQuranChapters(): Promise<{
   };
 }
 
-export async function getQuranChapterById(id: number): Promise<{
-  chapter: NormalizedChapterSummary;
-  verses: NormalizedVerse[];
-  chapterAudioUrl: string | null;
-  pagination: NormalizedPagination;
-}> {
+async function fetchVerses(path: string, page: number, perPage: number, chapterId?: number) {
   const verseQuery = new URLSearchParams({
     language: "en",
     words: "true",
     translations: `${PRIMARY_TRANSLATION_ID},${FALLBACK_TRANSLATION_ID}`,
     audio: String(DEFAULT_RECITER_ID),
-    fields: "text_uthmani,chapter_id",
+    fields: "text_uthmani,chapter_id,juz_number,ruku_number,page_number,hizb_number",
     word_fields: "text_uthmani,audio_url,translation,transliteration",
     translation_fields: "resource_name,resource_id,text",
-    per_page: "50",
-    page: "1",
+    per_page: String(perPage),
+    page: String(page),
   }).toString();
 
+  const data = await qfFetch<{ verses: RawVerse[]; pagination?: RawPagination }>(
+    `${path}?${verseQuery}`,
+  );
+  const verses = (data.verses ?? []).map((verse) => mapVerse(verse, chapterId));
+  return { verses, pagination: mapPagination(data.pagination, verses.length) };
+}
+
+export async function getQuranJuzs() {
+  const { juzs } = await qfFetch<{ juzs: {
+    juz_number: number;
+    verses_count: number;
+    first_verse_id: number;
+    last_verse_id: number;
+    verse_mapping: Record<string, string>;
+  }[] }>("/juzs");
+  return {
+    juzs: juzs.map(({ juz_number, verses_count, first_verse_id, last_verse_id, verse_mapping }) => {
+      const ranges = Object.entries(verse_mapping).sort(([a], [b]) => Number(a) - Number(b));
+      const [firstSurah, firstRange] = ranges[0];
+      const [lastSurah, lastRange] = ranges[ranges.length - 1];
+      return {
+        juzNumber: juz_number,
+        firstVerseKey: `${firstSurah}:${firstRange.split("-")[0]}`,
+        lastVerseKey: `${lastSurah}:${lastRange.split("-").at(-1)}`,
+        firstVerseId: first_verse_id,
+        lastVerseId: last_verse_id,
+        versesCount: verses_count,
+      };
+    }).sort((a, b) => a.juzNumber - b.juzNumber),
+  };
+}
+
+interface ReadingRange {
+  unit: "ruku" | "page";
+  number: number;
+  firstVerseId: number;
+  versesCount: number;
+}
+
+let readingIndex: Promise<{ portions: ReadingRange[] }> | undefined;
+const MUSHAF_PAGES = 604;
+const QURAN_RUKUS = 558;
+const PAGE_LOOKUP_CONCURRENCY = 4;
+
+export function getQuranReadingIndex() {
+  return (readingIndex ??= loadQuranReadingIndex().then((result) => {
+    // The index is static for a Mushaf. A partial response can be retried.
+    if (result.portions.length !== MUSHAF_PAGES + QURAN_RUKUS) readingIndex = undefined;
+    return result;
+  }, (error) => {
+    readingIndex = undefined;
+    throw error;
+  }));
+}
+
+async function getPageRanges(): Promise<ReadingRange[]> {
+  const { chapters } = await getQuranChapters();
+  let totalVerses = 0;
+  const offsets = new Map<number, number>();
+  for (const chapter of [...chapters].sort((a, b) => a.id - b.id)) {
+    offsets.set(chapter.id, totalVerses);
+    totalVerses += chapter.versesCount;
+  }
+  const verseId = (key: string) => {
+    const [chapter, verse] = key.split(":").map(Number);
+    return verse === undefined ? chapter : (offsets.get(chapter) ?? NaN) + verse;
+  };
+
+  // Large verse ranges return a truncated page map. Query each Para and merge
+  // page boundaries that appear in more than one result.
+  const juzNumbers = Array.from({ length: 30 }, (_, index) => index + 1);
+  const pages = new Map<number, { first: number; last: number }>();
+  for (let index = 0; index < juzNumbers.length; index += PAGE_LOOKUP_CONCURRENCY) {
+    const batch = juzNumbers.slice(index, index + PAGE_LOOKUP_CONCURRENCY);
+    const layouts = await Promise.all(batch.map((juzNumber) =>
+      qfFetch<{ pages: Record<string, { from: string; to: string }> }>(
+        `/pages/lookup?mushaf=1&juz_number=${juzNumber}`,
+      ),
+    ));
+    for (const layout of layouts) {
+      for (const [page, range] of Object.entries(layout.pages)) {
+        const number = Number(page);
+        const first = verseId(range.from);
+        const last = verseId(range.to);
+        if (!Number.isInteger(number) || number < 1 || number > MUSHAF_PAGES ||
+            !Number.isInteger(first) || !Number.isInteger(last) || first < 1 || last < first) continue;
+        const previous = pages.get(number);
+        pages.set(number, previous ? { first: Math.min(first, previous.first), last: Math.max(last, previous.last) } : { first, last });
+      }
+    }
+  }
+
+  return [...pages.entries()].sort(([a], [b]) => a - b).map(([number, { first, last }]) => ({
+    unit: "page", number, firstVerseId: first, versesCount: last - first + 1,
+  }));
+}
+
+async function getRukuRanges(): Promise<ReadingRange[]> {
+  const data = await qfFetch<{ rukus: { ruku_number: number; first_verse_id: number; verses_count: number }[] }>("/rukus");
+  return data.rukus.map((ruku) => ({
+    unit: "ruku", number: ruku.ruku_number, firstVerseId: ruku.first_verse_id, versesCount: ruku.verses_count,
+  }));
+}
+
+async function loadQuranReadingIndex() {
+  const responses = await Promise.allSettled([getPageRanges(), getRukuRanges()]);
+  const portions = responses.flatMap((response) => response.status === "fulfilled" ? response.value : []);
+  if (!portions.length) throw new QuranApiError("Quran reading index is unavailable.");
+  return { portions };
+}
+
+export async function getQuranJuzByNumber(juzNumber: number, page = 1, perPage = 50) {
+  return { juzNumber, ...await fetchVerses(`/verses/by_juz/${juzNumber}`, page, perPage) };
+}
+
+export async function getQuranChapterById(id: number, page = 1, perPage = 50): Promise<{
+  chapter: NormalizedChapterSummary;
+  verses: NormalizedVerse[];
+  chapterAudioUrl: string | null;
+  pagination: NormalizedPagination;
+}> {
   const [chapterData, versesData, audioData] = await Promise.all([
     qfFetch<{ chapter: RawChapter }>(`/chapters/${id}?language=en`),
-    qfFetch<{ verses: RawVerse[]; pagination?: RawPagination }>(
-      `/verses/by_chapter/${id}?${verseQuery}`,
-    ),
+    fetchVerses(`/verses/by_chapter/${id}`, page, perPage, id),
     qfFetch<{ audio_file?: { audio_url?: string | null } }>(
       `/chapter_recitations/${DEFAULT_RECITER_ID}/${id}`,
     ).catch((err) => {
@@ -493,7 +607,6 @@ export async function getQuranChapterById(id: number): Promise<{
     }),
   ]);
 
-  const verses = (versesData.verses ?? []).map((v) => mapVerse(v, id));
   const chapterAudioUrl = normalizeAudioUrl(
     audioData.audio_file?.audio_url,
     VERSE_AUDIO_CDN,
@@ -501,70 +614,25 @@ export async function getQuranChapterById(id: number): Promise<{
 
   return {
     chapter: mapChapter(chapterData.chapter),
-    verses,
+    ...versesData,
     chapterAudioUrl,
-    pagination: mapPagination(versesData.pagination, verses.length),
   };
 }
 
-export async function getQuranRukuByNumber(rukuNumber: number): Promise<{
+export async function getQuranRukuByNumber(rukuNumber: number, page = 1, perPage = 50): Promise<{
   rukuNumber: number;
   verses: NormalizedVerse[];
   pagination: NormalizedPagination;
 }> {
-  const verseQuery = new URLSearchParams({
-    language: "en",
-    words: "true",
-    translations: `${PRIMARY_TRANSLATION_ID},${FALLBACK_TRANSLATION_ID}`,
-    audio: String(DEFAULT_RECITER_ID),
-    fields: "text_uthmani,chapter_id",
-    word_fields: "text_uthmani,audio_url,translation,transliteration",
-    translation_fields: "resource_name,resource_id,text",
-    per_page: "50",
-    page: "1",
-  }).toString();
-
-  const data = await qfFetch<{ verses: RawVerse[]; pagination?: RawPagination }>(
-    `/verses/by_ruku/${rukuNumber}?${verseQuery}`,
-  );
-
-  const verses = (data.verses ?? []).map((v) => mapVerse(v));
-
-  return {
-    rukuNumber,
-    verses,
-    pagination: mapPagination(data.pagination, verses.length),
-  };
+  return { rukuNumber, ...await fetchVerses(`/verses/by_ruku/${rukuNumber}`, page, perPage) };
 }
 
-export async function getQuranPageByNumber(pageNumber: number): Promise<{
+export async function getQuranPageByNumber(pageNumber: number, page = 1, perPage = 50): Promise<{
   pageNumber: number;
   verses: NormalizedVerse[];
   pagination: NormalizedPagination;
 }> {
-  const verseQuery = new URLSearchParams({
-    language: "en",
-    words: "true",
-    translations: `${PRIMARY_TRANSLATION_ID},${FALLBACK_TRANSLATION_ID}`,
-    audio: String(DEFAULT_RECITER_ID),
-    fields: "text_uthmani,chapter_id",
-    word_fields: "text_uthmani,audio_url,translation,transliteration",
-    translation_fields: "resource_name,resource_id,text",
-    per_page: "50",
-    page: "1",
-  }).toString();
-
-  const data = await qfFetch<{ verses: RawVerse[]; pagination?: RawPagination }>(
-    `/verses/by_page/${pageNumber}?${verseQuery}`,
-  );
-
-  const verses = (data.verses ?? []).map((v) => mapVerse(v));
-
-  return {
-    pageNumber,
-    verses,
-    pagination: mapPagination(data.pagination, verses.length),
-  };
+  return { pageNumber, ...await fetchVerses(`/verses/by_page/${pageNumber}`, page, perPage) };
 }
 
 interface CuratedContext {

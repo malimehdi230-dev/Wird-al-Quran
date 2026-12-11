@@ -1,30 +1,40 @@
 import { Router, type IRouter } from "express";
-import { eq, asc } from "drizzle-orm";
-import crypto from "node:crypto";
-import { db, squadsTable, squadMembersTable } from "@workspace/db";
+import { and, asc, eq } from "drizzle-orm";
+import { randomInt } from "node:crypto";
+import {
+  circlePortionsTable,
+  db,
+  squadMembersTable,
+  squadsTable,
+  type SquadRow,
+} from "@workspace/db";
 import {
   CreateSquadBody,
-  CreateSquadResponse,
-  GetSquadParams,
   GetSquadResponse,
-  JoinSquadParams,
   JoinSquadBody,
-  JoinSquadResponse,
-  CheckInSquadMemberParams,
   CheckInSquadMemberBody,
-  CheckInSquadMemberResponse,
-  CoverFriendRukuParams,
   CoverFriendRukuBody,
-  CoverFriendRukuResponse,
+  UpdateCirclePortionBody,
 } from "@workspace/api-zod";
 
 const router: IRouter = Router();
 const TOTAL_QURAN_RUKUS = 556;
-const MAX_SQUAD_MEMBERS = 30;
-const SQUAD_CODE_REGEX = /^[A-Z0-9]{6,10}$/;
+const MAX_MEMBERS = 100;
+const UNIT_LIMITS = { ruku: 20, page: 50, para: 30, surah: 114, ayah: 200 };
 
-function sanitizePlainText(raw: string, maxLength: number): string {
-  return raw
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+class CircleRequestError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+function cleanName(value: string, maxLength: number) {
+  return value
     .replace(/<[^>]*>/g, "")
     .replace(/[<>]/g, "")
     .replace(/\s+/g, " ")
@@ -32,331 +42,455 @@ function sanitizePlainText(raw: string, maxLength: number): string {
     .slice(0, maxLength);
 }
 
-function normalizeSquadCode(raw: string | string[] | undefined): string | null {
-  const value = (Array.isArray(raw) ? raw[0] : raw)?.trim().toUpperCase() ?? "";
-  return SQUAD_CODE_REGEX.test(value) ? value : null;
+function initials(name: string) {
+  const parts = name.split(" ");
+  return (
+    parts.length === 1 ? name.slice(0, 2) : parts[0][0] + parts.at(-1)![0]
+  ).toUpperCase();
 }
 
-function makeInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "??";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
-
-function generateShareCode(): string {
+function generateCode() {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const bytes = crypto.randomBytes(6);
-  let code = "";
-  for (let i = 0; i < 6; i++) {
-    code += alphabet[bytes[i] % alphabet.length];
-  }
+  return Array.from(
+    { length: 6 },
+    () => alphabet[randomInt(alphabet.length)],
+  ).join("");
+}
+
+function getDay(offset = 0) {
+  return new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+}
+
+const circleMembers = (connection: Transaction | typeof db, id: number) =>
+  connection
+    .select()
+    .from(squadMembersTable)
+    .where(eq(squadMembersTable.squadId, id))
+    .orderBy(asc(squadMembersTable.id));
+
+function codeFor(value: string | string[]) {
+  const code = (Array.isArray(value) ? value[0] : value)?.trim().toUpperCase();
+  if (!code || !/^[A-Z0-9]{6,10}$/.test(code))
+    throw new CircleRequestError(400, "Enter a valid circle code.");
   return code;
 }
 
-function formatCurrentTime(): string {
-  return new Date()
-    .toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    })
-    .toLowerCase();
-}
-
-async function buildSquadDetail(squadId: number) {
-  const [squad] = await db
+async function findCircle(
+  connection: Transaction | typeof db,
+  code: string,
+  lock = false,
+) {
+  const query = connection
     .select()
     .from(squadsTable)
-    .where(eq(squadsTable.id, squadId));
-
-  if (!squad) return null;
-
-  const members = await db
-    .select()
-    .from(squadMembersTable)
-    .where(eq(squadMembersTable.squadId, squad.id))
-    .orderBy(asc(squadMembersTable.id));
-
-  const khatamPercent = Math.min(
-    100,
-    Math.round((squad.completedRukus / TOTAL_QURAN_RUKUS) * 1000) / 10,
-  );
-
-  return {
-    id: squad.id,
-    code: squad.code,
-    name: squad.name,
-    streakDays: squad.streakDays,
-    completedRukus: squad.completedRukus,
-    totalRukus: TOTAL_QURAN_RUKUS,
-    khatamPercent,
-    members: members.map((m) => ({
-      id: m.id,
-      name: m.name,
-      initials: m.initials,
-      status: m.status as "done" | "pending" | "paused" | "covered",
-      coveredBy: m.coveredBy,
-      completedTodayAt: m.completedTodayAt,
-      rukusReadToday: m.rukusReadToday,
-      isHost: m.isHost,
-    })),
-  };
+    .where(eq(squadsTable.code, code));
+  const [circle] = await (lock ? query.for("update") : query);
+  if (!circle) throw new CircleRequestError(404, "Circle not found.");
+  return circle;
 }
 
-router.post("/squads", async (req, res): Promise<void> => {
-  const parsed = CreateSquadBody.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: "Please provide a valid circle name (2–32 chars) and display name (1–24 chars)." });
-    return;
-  }
-
-  const squadName = sanitizePlainText(parsed.data.squadName, 32);
-  const memberName = sanitizePlainText(parsed.data.memberName, 24);
-  if (squadName.length < 2 || memberName.length < 1) {
-    res.status(400).json({ error: "Circle name and display name cannot be empty." });
-    return;
-  }
-
-  const code = generateShareCode();
-
-  const [squad] = await db
-    .insert(squadsTable)
-    .values({
-      code,
-      name: squadName,
-      streakDays: 1,
-      completedRukus: 0,
-    })
-    .returning();
-
-  await db.insert(squadMembersTable).values({
-    squadId: squad.id,
-    name: memberName,
-    initials: makeInitials(memberName),
-    status: "pending",
-    coveredBy: null,
-    completedTodayAt: null,
-    rukusReadToday: 0,
-    isHost: true,
+async function detail(circle: SquadRow) {
+  const rows = await circleMembers(db, circle.id);
+  const portions =
+    circle.goalMode === "khatam"
+      ? await db
+          .select()
+          .from(circlePortionsTable)
+          .where(eq(circlePortionsTable.squadId, circle.id))
+          .orderBy(asc(circlePortionsTable.juzNumber))
+      : [];
+  const today = getDay();
+  const members = rows.map((member) => {
+    const current = circle.goalMode === "legacy" || member.checkInDay === today;
+    return {
+      id: member.id,
+      name: member.name,
+      initials: member.initials,
+      status: current ? member.status : "pending",
+      coveredBy: current ? member.coveredBy : null,
+      completedTodayAt: current ? member.completedTodayAt : null,
+      rukusReadToday: current ? member.rukusReadToday : 0,
+      unitsReadToday: current ? member.unitsReadToday : 0,
+      isHost: member.isHost,
+    };
   });
-
-  const detail = await buildSquadDetail(squad.id);
-  res.status(201).json(CreateSquadResponse.parse(detail));
-});
-
-router.get("/squads/:code", async (req, res): Promise<void> => {
-  const normalizedCode = normalizeSquadCode(req.params.code);
-  if (!normalizedCode) {
-    res.status(400).json({ error: "Squad code must be 6–10 uppercase letters or numbers." });
-    return;
-  }
-  const params = GetSquadParams.safeParse({ code: normalizedCode });
-  if (!params.success) {
-    res.status(400).json({ error: "Squad code must be 6–10 uppercase letters or numbers." });
-    return;
-  }
-
-  const [squad] = await db
-    .select()
-    .from(squadsTable)
-    .where(eq(squadsTable.code, params.data.code));
-
-  if (!squad) {
-    res.status(404).json({ error: "No squad found with that code." });
-    return;
-  }
-
-  const detail = await buildSquadDetail(squad.id);
-  res.json(GetSquadResponse.parse(detail));
-});
-
-router.post("/squads/:code/join", async (req, res): Promise<void> => {
-  const normalizedCode = normalizeSquadCode(req.params.code);
-  if (!normalizedCode) {
-    res.status(400).json({ error: "Squad code must be 6–10 uppercase letters or numbers." });
-    return;
-  }
-  const params = JoinSquadParams.safeParse({ code: normalizedCode });
-  const parsed = JoinSquadBody.safeParse(req.body);
-  if (!params.success || !parsed.success) {
-    res.status(400).json({ error: "Please provide a valid display name (1–24 chars)." });
-    return;
-  }
-
-  const memberName = sanitizePlainText(parsed.data.memberName, 24);
-  if (memberName.length < 1) {
-    res.status(400).json({ error: "Display name cannot be empty." });
-    return;
-  }
-
-  const [squad] = await db
-    .select()
-    .from(squadsTable)
-    .where(eq(squadsTable.code, params.data.code));
-
-  if (!squad) {
-    res.status(404).json({ error: "No squad found with that code." });
-    return;
-  }
-
-  const existingMembers = await db
-    .select()
-    .from(squadMembersTable)
-    .where(eq(squadMembersTable.squadId, squad.id));
-
-  const alreadyIn = existingMembers.find(
-    (m) => m.name.toLowerCase() === memberName.toLowerCase(),
-  );
-
-  if (!alreadyIn) {
-    if (existingMembers.length >= MAX_SQUAD_MEMBERS) {
-      res.status(400).json({ error: "This Khatam Circle has reached the 30-member limit." });
-      return;
-    }
-
-    await db.insert(squadMembersTable).values({
-      squadId: squad.id,
-      name: memberName,
-      initials: makeInitials(memberName),
-      status: "pending",
-      coveredBy: null,
-      completedTodayAt: null,
-      rukusReadToday: 0,
-      isHost: false,
-    });
-  }
-
-  const detail = await buildSquadDetail(squad.id);
-  res.json(JoinSquadResponse.parse(detail));
-});
-
-router.post("/squads/:code/checkin", async (req, res): Promise<void> => {
-  const normalizedCode = normalizeSquadCode(req.params.code);
-  if (!normalizedCode) {
-    res.status(400).json({ error: "Squad code must be 6–10 uppercase letters or numbers." });
-    return;
-  }
-  const params = CheckInSquadMemberParams.safeParse({ code: normalizedCode });
-  const parsed = CheckInSquadMemberBody.safeParse(req.body);
-  if (!params.success || !parsed.success) {
-    res.status(400).json({ error: "Invalid check-in request." });
-    return;
-  }
-
-  const [squad] = await db
-    .select()
-    .from(squadsTable)
-    .where(eq(squadsTable.code, params.data.code));
-
-  if (!squad) {
-    res.status(404).json({ error: "No squad found with that code." });
-    return;
-  }
-
-  const [member] = await db
-    .select()
-    .from(squadMembersTable)
-    .where(eq(squadMembersTable.id, parsed.data.memberId));
-
-  if (!member || member.squadId !== squad.id) {
-    res.status(404).json({ error: "Member not found in this squad." });
-    return;
-  }
-
-  const rukusDelta =
-    parsed.data.status === "done" && member.status !== "done"
-      ? (parsed.data.rukusDelta ?? 2)
+  const completedUnits = {
+    legacy: circle.completedRukus,
+    khatam: portions.filter((portion) => portion.completedById !== null).length,
+    shared: members.reduce(
+      (total, member) =>
+        total + Math.min(circle.goalTarget, member.unitsReadToday),
+      0,
+    ),
+  }[circle.goalMode];
+  const targetUnits = {
+    legacy: TOTAL_QURAN_RUKUS,
+    khatam: 30,
+    shared: circle.goalTarget * members.length,
+  }[circle.goalMode];
+  const streakDays =
+    circle.goalMode === "legacy" ||
+    circle.lastCompletedDay === today ||
+    circle.lastCompletedDay === getDay(-1)
+      ? circle.streakDays
       : 0;
+  return GetSquadResponse.parse({
+    id: circle.id,
+    code: circle.code,
+    name: circle.name,
+    goalMode: circle.goalMode,
+    goal: { unit: circle.goalUnit, target: circle.goalTarget },
+    portions,
+    streakDays,
+    completedRukus: circle.completedRukus,
+    totalRukus: TOTAL_QURAN_RUKUS,
+    completedUnits,
+    targetUnits,
+    khatamPercent: targetUnits
+      ? Math.min(100, Math.round((completedUnits / targetUnits) * 1000) / 10)
+      : 0,
+    members,
+  });
+}
 
-  await db
-    .update(squadMembersTable)
-    .set({
-      status: parsed.data.status,
-      completedTodayAt:
-        parsed.data.status === "done" ? formatCurrentTime() : null,
-      rukusReadToday:
-        parsed.data.status === "done"
-          ? Math.max(member.rukusReadToday, rukusDelta || 1)
-          : member.rukusReadToday,
-    })
-    .where(eq(squadMembersTable.id, member.id));
+function respondToError(error: unknown, res: import("express").Response) {
+  if (!(error instanceof CircleRequestError)) throw error;
+  res.status(error.status).json({ error: error.message });
+}
 
-  if (rukusDelta > 0) {
-    await db
-      .update(squadsTable)
-      .set({
-        completedRukus: Math.min(
-          TOTAL_QURAN_RUKUS,
-          squad.completedRukus + rukusDelta,
-        ),
-      })
-      .where(eq(squadsTable.id, squad.id));
+router.post("/squads", async (req, res) => {
+  const input = CreateSquadBody.safeParse(req.body);
+  if (!input.success) {
+    res
+      .status(400)
+      .json({ error: "Enter a valid circle name, display name, and goal." });
+    return;
   }
-
-  const detail = await buildSquadDetail(squad.id);
-  res.json(CheckInSquadMemberResponse.parse(detail));
+  const name = cleanName(input.data.squadName, 32);
+  const memberName = cleanName(input.data.memberName, 24);
+  const mode = input.data.goalMode ?? "legacy";
+  const goal =
+    mode === "khatam"
+      ? { unit: "para" as const, target: 30 }
+      : mode === "shared"
+        ? input.data.goal
+        : undefined;
+  if (
+    name.length < 2 ||
+    !memberName ||
+    (mode === "shared" && (!goal || goal.target > UNIT_LIMITS[goal.unit]))
+  ) {
+    res
+      .status(400)
+      .json({ error: "Enter a valid circle name, display name, and goal." });
+    return;
+  }
+  const circle = await db.transaction(async (tx) => {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const [created] = await tx
+        .insert(squadsTable)
+        .values({
+          code: generateCode(),
+          name,
+          goalMode: mode,
+          goalUnit: goal?.unit,
+          goalTarget: goal?.target,
+          streakDays: 0,
+        })
+        .onConflictDoNothing({ target: squadsTable.code })
+        .returning();
+      if (!created) continue;
+      await tx
+        .insert(squadMembersTable)
+        .values({
+          squadId: created.id,
+          name: memberName,
+          initials: initials(memberName),
+          isHost: true,
+        });
+      return created;
+    }
+    throw new Error("Could not allocate a unique circle code.");
+  });
+  res.status(201).json(await detail(circle));
 });
 
-router.post("/squads/:code/cover", async (req, res): Promise<void> => {
-  const normalizedCode = normalizeSquadCode(req.params.code);
-  if (!normalizedCode) {
-    res.status(400).json({ error: "Squad code must be 6–10 uppercase letters or numbers." });
+router.get("/squads/:code", async (req, res) => {
+  try {
+    res.json(await detail(await findCircle(db, codeFor(req.params.code))));
+  } catch (error) {
+    respondToError(error, res);
+  }
+});
+
+router.post("/squads/:code/join", async (req, res) => {
+  const input = JoinSquadBody.safeParse(req.body);
+  const name = input.success ? cleanName(input.data.memberName, 24) : "";
+  if (!name) {
+    res.status(400).json({ error: "Enter a display name to join." });
     return;
   }
-  const params = CoverFriendRukuParams.safeParse({ code: normalizedCode });
-  const parsed = CoverFriendRukuBody.safeParse(req.body);
-  if (!params.success || !parsed.success) {
-    res.status(400).json({ error: "Invalid cover request." });
+  try {
+    const code = codeFor(req.params.code);
+    const circle = await db.transaction(async (tx) => {
+      const group = await findCircle(tx, code, true);
+      const members = await circleMembers(tx, group.id);
+      if (
+        members.some(
+          (member) => member.name.toLowerCase() === name.toLowerCase(),
+        )
+      )
+        return group;
+      if (members.length >= MAX_MEMBERS)
+        throw new CircleRequestError(409, "This circle is full.");
+      await tx
+        .insert(squadMembersTable)
+        .values({ squadId: group.id, name, initials: initials(name) });
+      return group;
+    });
+    res.json(await detail(circle));
+  } catch (error) {
+    respondToError(error, res);
+  }
+});
+
+async function updateStreak(tx: Transaction, circle: SquadRow, today: string) {
+  if (circle.lastCompletedDay === today) return;
+  const members = await circleMembers(tx, circle.id);
+  if (
+    members.length < 2 ||
+    !members.every(
+      (member) =>
+        member.checkInDay === today &&
+        ["done", "covered", "paused"].includes(member.status),
+    ) ||
+    !members.some(
+      (member) => member.status === "done" || member.status === "covered",
+    )
+  )
+    return;
+  await tx
+    .update(squadsTable)
+    .set({
+      lastCompletedDay: today,
+      streakDays:
+        circle.lastCompletedDay === getDay(-1) ? circle.streakDays + 1 : 1,
+    })
+    .where(eq(squadsTable.id, circle.id));
+}
+
+router.post("/squads/:code/checkin", async (req, res) => {
+  const input = CheckInSquadMemberBody.safeParse(req.body);
+  if (!input.success) {
+    res.status(400).json({ error: "Enter a valid reading check-in." });
     return;
   }
+  try {
+    const code = codeFor(req.params.code);
+    const { memberId, status, unitsRead, rukusDelta } = input.data;
+    const id = await db.transaction(async (tx) => {
+      const circle = await findCircle(tx, code, true);
+      const [member] = await tx
+        .select()
+        .from(squadMembersTable)
+        .where(
+          and(
+            eq(squadMembersTable.squadId, circle.id),
+            eq(squadMembersTable.id, memberId),
+          ),
+        );
+      if (!member) throw new CircleRequestError(404, "Member not found.");
+      if (circle.goalMode === "khatam")
+        throw new CircleRequestError(
+          400,
+          "Complete your assigned Para from the Circle.",
+        );
+      const today = getDay();
+      const wasCurrent =
+        member.checkInDay === today ||
+        (circle.goalMode === "legacy" &&
+          !member.checkInDay &&
+          member.status === "done");
+      if (
+        wasCurrent &&
+        (member.status === "covered" || member.status === "done")
+      )
+        return circle.id;
+      const target = circle.goalTarget;
+      const oldUnits = wasCurrent ? member.unitsReadToday : 0;
+      const count =
+        circle.goalMode === "legacy"
+          ? status === "done"
+            ? (rukusDelta ?? target)
+            : oldUnits
+          : Math.min(target, Math.max(oldUnits, unitsRead ?? 0));
+      if (circle.goalMode === "shared" && status === "done" && count < target) {
+        throw new CircleRequestError(
+          400,
+          "Finish the shared goal before marking it complete.",
+        );
+      }
+      const nextStatus =
+        circle.goalMode === "shared" && count >= target ? "done" : status;
+      await tx
+        .update(squadMembersTable)
+        .set({
+          status: nextStatus,
+          checkInDay: today,
+          unitsReadToday: count,
+          coveredBy: null,
+          completedTodayAt:
+            nextStatus === "done" ? new Date().toISOString() : null,
+          rukusReadToday: circle.goalMode === "legacy" ? count : 0,
+        })
+        .where(eq(squadMembersTable.id, memberId));
+      if (circle.goalMode === "legacy" && nextStatus === "done") {
+        await tx
+          .update(squadsTable)
+          .set({
+            completedRukus: Math.min(
+              TOTAL_QURAN_RUKUS,
+              circle.completedRukus + count,
+            ),
+          })
+          .where(eq(squadsTable.id, circle.id));
+      }
+      await updateStreak(tx, circle, today);
+      return circle.id;
+    });
+    const [updated] = await db
+      .select()
+      .from(squadsTable)
+      .where(eq(squadsTable.id, id));
+    res.json(await detail(updated));
+  } catch (error) {
+    respondToError(error, res);
+  }
+});
 
-  const coveredByName = sanitizePlainText(parsed.data.coveredByName, 24);
-  if (coveredByName.length < 1) {
-    res.status(400).json({ error: "Display name cannot be empty." });
+router.post("/squads/:code/cover", async (req, res) => {
+  const input = CoverFriendRukuBody.safeParse(req.body);
+  if (!input.success) {
+    res.status(400).json({ error: "Enter a valid member to cover." });
     return;
   }
+  try {
+    const code = codeFor(req.params.code);
+    const id = await db.transaction(async (tx) => {
+      const circle = await findCircle(tx, code, true);
+      if (circle.goalMode === "khatam")
+        throw new CircleRequestError(400, "Choose a claimed Para to cover.");
+      const members = await circleMembers(tx, circle.id);
+      const target = members.find(
+        (member) => member.id === input.data.targetMemberId,
+      );
+      const coverer = members.find(
+        (member) =>
+          member.name.toLowerCase() ===
+          cleanName(input.data.coveredByName, 24).toLowerCase(),
+      );
+      if (!target || !coverer)
+        throw new CircleRequestError(404, "Member not found.");
+      if (target.id === coverer.id)
+        throw new CircleRequestError(400, "Choose another member to cover.");
+      const today = getDay();
+      if (
+        (circle.goalMode === "legacy" || target.checkInDay === today) &&
+        ["done", "covered"].includes(target.status)
+      )
+        return circle.id;
+      await tx
+        .update(squadMembersTable)
+        .set({
+          status: "covered",
+          coveredBy: coverer.name,
+          checkInDay: today,
+          unitsReadToday: circle.goalTarget,
+          completedTodayAt: new Date().toISOString(),
+        })
+        .where(eq(squadMembersTable.id, target.id));
+      if (circle.goalMode === "legacy") {
+        await tx
+          .update(squadsTable)
+          .set({
+            completedRukus: Math.min(
+              TOTAL_QURAN_RUKUS,
+              circle.completedRukus + 1,
+            ),
+          })
+          .where(eq(squadsTable.id, circle.id));
+      }
+      await updateStreak(tx, circle, today);
+      return circle.id;
+    });
+    const [updated] = await db
+      .select()
+      .from(squadsTable)
+      .where(eq(squadsTable.id, id));
+    res.json(await detail(updated));
+  } catch (error) {
+    respondToError(error, res);
+  }
+});
 
-  const [squad] = await db
-    .select()
-    .from(squadsTable)
-    .where(eq(squadsTable.code, params.data.code));
-
-  if (!squad) {
-    res.status(404).json({ error: "No squad found with that code." });
+router.post("/squads/:code/portions", async (req, res) => {
+  const input = UpdateCirclePortionBody.safeParse(req.body);
+  if (!input.success) {
+    res.status(400).json({ error: "Choose a valid Para and action." });
     return;
   }
-
-  const [target] = await db
-    .select()
-    .from(squadMembersTable)
-    .where(eq(squadMembersTable.id, parsed.data.targetMemberId));
-
-  if (!target || target.squadId !== squad.id) {
-    res.status(404).json({ error: "Teammate not found in this squad." });
-    return;
+  try {
+    const code = codeFor(req.params.code);
+    const { juzNumber, memberId, action } = input.data;
+    const circle = await db.transaction(async (tx) => {
+      const group = await findCircle(tx, code, true);
+      if (group.goalMode !== "khatam")
+        throw new CircleRequestError(
+          400,
+          "This circle uses a shared daily goal.",
+        );
+      const members = await circleMembers(tx, group.id);
+      if (!members.some((member) => member.id === memberId))
+        throw new CircleRequestError(404, "Member not found.");
+      const where = and(
+        eq(circlePortionsTable.squadId, group.id),
+        eq(circlePortionsTable.juzNumber, juzNumber),
+      );
+      const [portion] = await tx
+        .select()
+        .from(circlePortionsTable)
+        .where(where);
+      if (action === "claim") {
+        if (portion && portion.memberId !== memberId)
+          throw new CircleRequestError(
+            409,
+            "Someone has already claimed this Para.",
+          );
+        if (!portion)
+          await tx
+            .insert(circlePortionsTable)
+            .values({ squadId: group.id, juzNumber, memberId });
+        return group;
+      }
+      if (!portion) throw new CircleRequestError(400, "Claim the Para first.");
+      if ((action === "complete") !== (portion.memberId === memberId)) {
+        throw new CircleRequestError(
+          400,
+          "Choose the action for your assigned portion.",
+        );
+      }
+      if (portion.completedById === null) {
+        await tx
+          .update(circlePortionsTable)
+          .set({ completedById: memberId })
+          .where(where);
+      }
+      return group;
+    });
+    res.json(await detail(circle));
+  } catch (error) {
+    respondToError(error, res);
   }
-
-  if (target.status !== "done" && target.status !== "covered") {
-    await db
-      .update(squadMembersTable)
-      .set({
-        status: "covered",
-        coveredBy: coveredByName,
-        completedTodayAt: formatCurrentTime(),
-      })
-      .where(eq(squadMembersTable.id, target.id));
-
-    await db
-      .update(squadsTable)
-      .set({
-        completedRukus: Math.min(TOTAL_QURAN_RUKUS, squad.completedRukus + 1),
-      })
-      .where(eq(squadsTable.id, squad.id));
-  }
-
-  const detail = await buildSquadDetail(squad.id);
-  res.json(CoverFriendRukuResponse.parse(detail));
 });
 
 export default router;

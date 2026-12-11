@@ -25,11 +25,19 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  CirclePortionInput,
   ErrorResponse,
+  GetQuranChapterParams,
+  GetQuranJuzParams,
+  GetQuranPageParams,
+  GetQuranRukuParams,
   HealthStatus,
   QuranChapterDetail,
   QuranChaptersResponse,
+  QuranJuzDetail,
+  QuranJuzsResponse,
   QuranPageDetail,
+  QuranReadingIndex,
   QuranRukuDetail,
   SquadCheckInInput,
   SquadCoverInput,
@@ -314,21 +322,30 @@ export function useListQuranChapters<TData = Awaited<ReturnType<typeof listQuran
 
 
 
-export const getGetQuranChapterUrl = (id: number,) => {
+export const getGetQuranChapterUrl = (id: number,
+    params?: GetQuranChapterParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/quran/chapter/${id}`
+  return stringifiedParams.length > 0 ? `/api/quran/chapter/${id}?${stringifiedParams}` : `/api/quran/chapter/${id}`
 }
 
 /**
  * Fetches a Surah's metadata and verses including Uthmani script, English translation, word-by-word meanings/transliterations, and audio URLs
  * @summary Get Surah verses with Uthmani text, English translation, word-by-word meanings, and audio
  */
-export const getQuranChapter = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<QuranChapterDetail> => {
+export const getQuranChapter = async (id: number,
+    params?: GetQuranChapterParams, options?: Parameters<typeof customFetch>[1]): Promise<QuranChapterDetail> => {
 
-  return customFetch<QuranChapterDetail>(getGetQuranChapterUrl(id),
+  return customFetch<QuranChapterDetail>(getGetQuranChapterUrl(id,params),
   {
     ...options,
     method: 'GET'
@@ -341,23 +358,25 @@ export const getQuranChapter = async (id: number, options?: Parameters<typeof cu
 
 
 
-export const getGetQuranChapterQueryKey = (id: number,) => {
+export const getGetQuranChapterQueryKey = (id: number,
+    params?: GetQuranChapterParams,) => {
     return [
-    `/api/quran/chapter/${id}`
+    `/api/quran/chapter/${id}`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetQuranChapterQueryOptions = <TData = Awaited<ReturnType<typeof getQuranChapter>>, TError = ErrorType<ErrorResponse>>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranChapter>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getGetQuranChapterQueryOptions = <TData = Awaited<ReturnType<typeof getQuranChapter>>, TError = ErrorType<ErrorResponse>>(id: number,
+    params?: GetQuranChapterParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranChapter>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetQuranChapterQueryKey(id);
+  const queryKey =  queryOptions?.queryKey ?? getGetQuranChapterQueryKey(id,params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getQuranChapter>>> = ({ signal }) => getQuranChapter(id, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getQuranChapter>>> = ({ signal }) => getQuranChapter(id,params, { signal, ...requestOptions });
 
 
 
@@ -375,7 +394,8 @@ export type GetQuranChapterQueryError = ErrorType<ErrorResponse>
  * @summary Get Surah verses with Uthmani text, English translation, word-by-word meanings, and audio
  */
 export function useGetQuranChapter<TData = Awaited<ReturnType<typeof getQuranChapter>>, TError = ErrorType<ErrorResponse>>(
- id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranChapter>>, TError, TData>> & Pick<
+ id: number,
+    params: undefined |  GetQuranChapterParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranChapter>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getQuranChapter>>,
           TError,
@@ -389,7 +409,8 @@ export function useGetQuranChapter<TData = Awaited<ReturnType<typeof getQuranCha
  * @summary Get Surah verses with Uthmani text, English translation, word-by-word meanings, and audio
  */
 export function useGetQuranChapter<TData = Awaited<ReturnType<typeof getQuranChapter>>, TError = ErrorType<ErrorResponse>>(
- id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranChapter>>, TError, TData>> & Pick<
+ id: number,
+    params?: GetQuranChapterParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranChapter>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getQuranChapter>>,
           TError,
@@ -403,7 +424,8 @@ export function useGetQuranChapter<TData = Awaited<ReturnType<typeof getQuranCha
  * @summary Get Surah verses with Uthmani text, English translation, word-by-word meanings, and audio
  */
 export function useGetQuranChapter<TData = Awaited<ReturnType<typeof getQuranChapter>>, TError = ErrorType<ErrorResponse>>(
- id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranChapter>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ id: number,
+    params?: GetQuranChapterParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranChapter>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
@@ -411,11 +433,12 @@ export function useGetQuranChapter<TData = Awaited<ReturnType<typeof getQuranCha
  * @summary Get Surah verses with Uthmani text, English translation, word-by-word meanings, and audio
  */
 export function useGetQuranChapter<TData = Awaited<ReturnType<typeof getQuranChapter>>, TError = ErrorType<ErrorResponse>>(
- id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranChapter>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ id: number,
+    params?: GetQuranChapterParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranChapter>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getGetQuranChapterQueryOptions(id,options)
+  const queryOptions = getGetQuranChapterQueryOptions(id,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -428,21 +451,30 @@ export function useGetQuranChapter<TData = Awaited<ReturnType<typeof getQuranCha
 
 
 
-export const getGetQuranRukuUrl = (rukuNumber: number,) => {
+export const getGetQuranRukuUrl = (rukuNumber: number,
+    params?: GetQuranRukuParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/quran/ruku/${rukuNumber}`
+  return stringifiedParams.length > 0 ? `/api/quran/ruku/${rukuNumber}?${stringifiedParams}` : `/api/quran/ruku/${rukuNumber}`
 }
 
 /**
  * Fetches verses belonging to a specific Ruku with Uthmani text, English translation, word-by-word meanings/transliterations, and audio URLs
  * @summary Get verses for a specific Ruku
  */
-export const getQuranRuku = async (rukuNumber: number, options?: Parameters<typeof customFetch>[1]): Promise<QuranRukuDetail> => {
+export const getQuranRuku = async (rukuNumber: number,
+    params?: GetQuranRukuParams, options?: Parameters<typeof customFetch>[1]): Promise<QuranRukuDetail> => {
 
-  return customFetch<QuranRukuDetail>(getGetQuranRukuUrl(rukuNumber),
+  return customFetch<QuranRukuDetail>(getGetQuranRukuUrl(rukuNumber,params),
   {
     ...options,
     method: 'GET'
@@ -455,23 +487,25 @@ export const getQuranRuku = async (rukuNumber: number, options?: Parameters<type
 
 
 
-export const getGetQuranRukuQueryKey = (rukuNumber: number,) => {
+export const getGetQuranRukuQueryKey = (rukuNumber: number,
+    params?: GetQuranRukuParams,) => {
     return [
-    `/api/quran/ruku/${rukuNumber}`
+    `/api/quran/ruku/${rukuNumber}`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetQuranRukuQueryOptions = <TData = Awaited<ReturnType<typeof getQuranRuku>>, TError = ErrorType<ErrorResponse>>(rukuNumber: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranRuku>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getGetQuranRukuQueryOptions = <TData = Awaited<ReturnType<typeof getQuranRuku>>, TError = ErrorType<ErrorResponse>>(rukuNumber: number,
+    params?: GetQuranRukuParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranRuku>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetQuranRukuQueryKey(rukuNumber);
+  const queryKey =  queryOptions?.queryKey ?? getGetQuranRukuQueryKey(rukuNumber,params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getQuranRuku>>> = ({ signal }) => getQuranRuku(rukuNumber, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getQuranRuku>>> = ({ signal }) => getQuranRuku(rukuNumber,params, { signal, ...requestOptions });
 
 
 
@@ -489,7 +523,8 @@ export type GetQuranRukuQueryError = ErrorType<ErrorResponse>
  * @summary Get verses for a specific Ruku
  */
 export function useGetQuranRuku<TData = Awaited<ReturnType<typeof getQuranRuku>>, TError = ErrorType<ErrorResponse>>(
- rukuNumber: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranRuku>>, TError, TData>> & Pick<
+ rukuNumber: number,
+    params: undefined |  GetQuranRukuParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranRuku>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getQuranRuku>>,
           TError,
@@ -503,7 +538,8 @@ export function useGetQuranRuku<TData = Awaited<ReturnType<typeof getQuranRuku>>
  * @summary Get verses for a specific Ruku
  */
 export function useGetQuranRuku<TData = Awaited<ReturnType<typeof getQuranRuku>>, TError = ErrorType<ErrorResponse>>(
- rukuNumber: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranRuku>>, TError, TData>> & Pick<
+ rukuNumber: number,
+    params?: GetQuranRukuParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranRuku>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getQuranRuku>>,
           TError,
@@ -517,7 +553,8 @@ export function useGetQuranRuku<TData = Awaited<ReturnType<typeof getQuranRuku>>
  * @summary Get verses for a specific Ruku
  */
 export function useGetQuranRuku<TData = Awaited<ReturnType<typeof getQuranRuku>>, TError = ErrorType<ErrorResponse>>(
- rukuNumber: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranRuku>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ rukuNumber: number,
+    params?: GetQuranRukuParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranRuku>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
@@ -525,11 +562,12 @@ export function useGetQuranRuku<TData = Awaited<ReturnType<typeof getQuranRuku>>
  * @summary Get verses for a specific Ruku
  */
 export function useGetQuranRuku<TData = Awaited<ReturnType<typeof getQuranRuku>>, TError = ErrorType<ErrorResponse>>(
- rukuNumber: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranRuku>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ rukuNumber: number,
+    params?: GetQuranRukuParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranRuku>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getGetQuranRukuQueryOptions(rukuNumber,options)
+  const queryOptions = getGetQuranRukuQueryOptions(rukuNumber,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -542,21 +580,30 @@ export function useGetQuranRuku<TData = Awaited<ReturnType<typeof getQuranRuku>>
 
 
 
-export const getGetQuranPageUrl = (pageNumber: number,) => {
+export const getGetQuranPageUrl = (pageNumber: number,
+    params?: GetQuranPageParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/quran/page/${pageNumber}`
+  return stringifiedParams.length > 0 ? `/api/quran/page/${pageNumber}?${stringifiedParams}` : `/api/quran/page/${pageNumber}`
 }
 
 /**
  * Fetches verses belonging to a specific Mushaf page (1-604) with Uthmani text, English translation, word-by-word meanings/transliterations, and audio URLs
  * @summary Get verses for a specific Mushaf page
  */
-export const getQuranPage = async (pageNumber: number, options?: Parameters<typeof customFetch>[1]): Promise<QuranPageDetail> => {
+export const getQuranPage = async (pageNumber: number,
+    params?: GetQuranPageParams, options?: Parameters<typeof customFetch>[1]): Promise<QuranPageDetail> => {
 
-  return customFetch<QuranPageDetail>(getGetQuranPageUrl(pageNumber),
+  return customFetch<QuranPageDetail>(getGetQuranPageUrl(pageNumber,params),
   {
     ...options,
     method: 'GET'
@@ -569,23 +616,25 @@ export const getQuranPage = async (pageNumber: number, options?: Parameters<type
 
 
 
-export const getGetQuranPageQueryKey = (pageNumber: number,) => {
+export const getGetQuranPageQueryKey = (pageNumber: number,
+    params?: GetQuranPageParams,) => {
     return [
-    `/api/quran/page/${pageNumber}`
+    `/api/quran/page/${pageNumber}`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetQuranPageQueryOptions = <TData = Awaited<ReturnType<typeof getQuranPage>>, TError = ErrorType<ErrorResponse>>(pageNumber: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranPage>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getGetQuranPageQueryOptions = <TData = Awaited<ReturnType<typeof getQuranPage>>, TError = ErrorType<ErrorResponse>>(pageNumber: number,
+    params?: GetQuranPageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranPage>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetQuranPageQueryKey(pageNumber);
+  const queryKey =  queryOptions?.queryKey ?? getGetQuranPageQueryKey(pageNumber,params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getQuranPage>>> = ({ signal }) => getQuranPage(pageNumber, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getQuranPage>>> = ({ signal }) => getQuranPage(pageNumber,params, { signal, ...requestOptions });
 
 
 
@@ -603,7 +652,8 @@ export type GetQuranPageQueryError = ErrorType<ErrorResponse>
  * @summary Get verses for a specific Mushaf page
  */
 export function useGetQuranPage<TData = Awaited<ReturnType<typeof getQuranPage>>, TError = ErrorType<ErrorResponse>>(
- pageNumber: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranPage>>, TError, TData>> & Pick<
+ pageNumber: number,
+    params: undefined |  GetQuranPageParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranPage>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getQuranPage>>,
           TError,
@@ -617,7 +667,8 @@ export function useGetQuranPage<TData = Awaited<ReturnType<typeof getQuranPage>>
  * @summary Get verses for a specific Mushaf page
  */
 export function useGetQuranPage<TData = Awaited<ReturnType<typeof getQuranPage>>, TError = ErrorType<ErrorResponse>>(
- pageNumber: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranPage>>, TError, TData>> & Pick<
+ pageNumber: number,
+    params?: GetQuranPageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranPage>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getQuranPage>>,
           TError,
@@ -631,7 +682,8 @@ export function useGetQuranPage<TData = Awaited<ReturnType<typeof getQuranPage>>
  * @summary Get verses for a specific Mushaf page
  */
 export function useGetQuranPage<TData = Awaited<ReturnType<typeof getQuranPage>>, TError = ErrorType<ErrorResponse>>(
- pageNumber: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranPage>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ pageNumber: number,
+    params?: GetQuranPageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranPage>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
@@ -639,11 +691,330 @@ export function useGetQuranPage<TData = Awaited<ReturnType<typeof getQuranPage>>
  * @summary Get verses for a specific Mushaf page
  */
 export function useGetQuranPage<TData = Awaited<ReturnType<typeof getQuranPage>>, TError = ErrorType<ErrorResponse>>(
- pageNumber: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranPage>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ pageNumber: number,
+    params?: GetQuranPageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranPage>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getGetQuranPageQueryOptions(pageNumber,options)
+  const queryOptions = getGetQuranPageQueryOptions(pageNumber,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetQuranReadingIndexUrl = () => {
+
+
+
+
+  return `/api/quran/reading-index`
+}
+
+/**
+ * @summary Get Mushaf page and Ruku verse ranges for reading progress
+ */
+export const getQuranReadingIndex = async ( options?: Parameters<typeof customFetch>[1]): Promise<QuranReadingIndex> => {
+
+  return customFetch<QuranReadingIndex>(getGetQuranReadingIndexUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetQuranReadingIndexQueryKey = () => {
+    return [
+    `/api/quran/reading-index`
+    ] as const;
+    }
+
+
+export const getGetQuranReadingIndexQueryOptions = <TData = Awaited<ReturnType<typeof getQuranReadingIndex>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranReadingIndex>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetQuranReadingIndexQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getQuranReadingIndex>>> = ({ signal }) => getQuranReadingIndex({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getQuranReadingIndex>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetQuranReadingIndexQueryResult = NonNullable<Awaited<ReturnType<typeof getQuranReadingIndex>>>
+export type GetQuranReadingIndexQueryError = ErrorType<unknown>
+
+
+/** @summary Get Mushaf page and Ruku verse ranges for reading progress */
+export function useGetQuranReadingIndex<TData = Awaited<ReturnType<typeof getQuranReadingIndex>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranReadingIndex>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getQuranReadingIndex>>,
+          TError,
+          Awaited<ReturnType<typeof getQuranReadingIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get Mushaf page and Ruku verse ranges for reading progress */
+export function useGetQuranReadingIndex<TData = Awaited<ReturnType<typeof getQuranReadingIndex>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranReadingIndex>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getQuranReadingIndex>>,
+          TError,
+          Awaited<ReturnType<typeof getQuranReadingIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get Mushaf page and Ruku verse ranges for reading progress */
+export function useGetQuranReadingIndex<TData = Awaited<ReturnType<typeof getQuranReadingIndex>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranReadingIndex>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get Mushaf page and Ruku verse ranges for reading progress */
+export function useGetQuranReadingIndex<TData = Awaited<ReturnType<typeof getQuranReadingIndex>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranReadingIndex>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetQuranReadingIndexQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListQuranJuzsUrl = () => {
+
+
+
+
+  return `/api/quran/juzs`
+}
+
+/**
+ * @summary List Quran Paras and verse boundaries
+ */
+export const listQuranJuzs = async ( options?: Parameters<typeof customFetch>[1]): Promise<QuranJuzsResponse> => {
+
+  return customFetch<QuranJuzsResponse>(getListQuranJuzsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListQuranJuzsQueryKey = () => {
+    return [
+    `/api/quran/juzs`
+    ] as const;
+    }
+
+
+export const getListQuranJuzsQueryOptions = <TData = Awaited<ReturnType<typeof listQuranJuzs>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listQuranJuzs>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListQuranJuzsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listQuranJuzs>>> = ({ signal }) => listQuranJuzs({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listQuranJuzs>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListQuranJuzsQueryResult = NonNullable<Awaited<ReturnType<typeof listQuranJuzs>>>
+export type ListQuranJuzsQueryError = ErrorType<unknown>
+
+
+/** @summary List Quran Paras and verse boundaries */
+export function useListQuranJuzs<TData = Awaited<ReturnType<typeof listQuranJuzs>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listQuranJuzs>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listQuranJuzs>>,
+          TError,
+          Awaited<ReturnType<typeof listQuranJuzs>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List Quran Paras and verse boundaries */
+export function useListQuranJuzs<TData = Awaited<ReturnType<typeof listQuranJuzs>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listQuranJuzs>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listQuranJuzs>>,
+          TError,
+          Awaited<ReturnType<typeof listQuranJuzs>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List Quran Paras and verse boundaries */
+export function useListQuranJuzs<TData = Awaited<ReturnType<typeof listQuranJuzs>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listQuranJuzs>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List Quran Paras and verse boundaries */
+export function useListQuranJuzs<TData = Awaited<ReturnType<typeof listQuranJuzs>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listQuranJuzs>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListQuranJuzsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetQuranJuzUrl = (juzNumber: number,
+    params?: GetQuranJuzParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/quran/juz/${juzNumber}?${stringifiedParams}` : `/api/quran/juz/${juzNumber}`
+}
+
+/**
+ * @summary Get verses for a Para
+ */
+export const getQuranJuz = async (juzNumber: number,
+    params?: GetQuranJuzParams, options?: Parameters<typeof customFetch>[1]): Promise<QuranJuzDetail> => {
+
+  return customFetch<QuranJuzDetail>(getGetQuranJuzUrl(juzNumber,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetQuranJuzQueryKey = (juzNumber: number,
+    params?: GetQuranJuzParams,) => {
+    return [
+    `/api/quran/juz/${juzNumber}`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetQuranJuzQueryOptions = <TData = Awaited<ReturnType<typeof getQuranJuz>>, TError = ErrorType<ErrorResponse>>(juzNumber: number,
+    params?: GetQuranJuzParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranJuz>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetQuranJuzQueryKey(juzNumber,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getQuranJuz>>> = ({ signal }) => getQuranJuz(juzNumber,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: juzNumber !== null && juzNumber !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getQuranJuz>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetQuranJuzQueryResult = NonNullable<Awaited<ReturnType<typeof getQuranJuz>>>
+export type GetQuranJuzQueryError = ErrorType<ErrorResponse>
+
+
+/** @summary Get verses for a Para */
+export function useGetQuranJuz<TData = Awaited<ReturnType<typeof getQuranJuz>>, TError = ErrorType<ErrorResponse>>(
+ juzNumber: number,
+    params: undefined |  GetQuranJuzParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranJuz>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getQuranJuz>>,
+          TError,
+          Awaited<ReturnType<typeof getQuranJuz>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get verses for a Para */
+export function useGetQuranJuz<TData = Awaited<ReturnType<typeof getQuranJuz>>, TError = ErrorType<ErrorResponse>>(
+ juzNumber: number,
+    params?: GetQuranJuzParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranJuz>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getQuranJuz>>,
+          TError,
+          Awaited<ReturnType<typeof getQuranJuz>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get verses for a Para */
+export function useGetQuranJuz<TData = Awaited<ReturnType<typeof getQuranJuz>>, TError = ErrorType<ErrorResponse>>(
+ juzNumber: number,
+    params?: GetQuranJuzParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranJuz>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get verses for a Para */
+export function useGetQuranJuz<TData = Awaited<ReturnType<typeof getQuranJuz>>, TError = ErrorType<ErrorResponse>>(
+ juzNumber: number,
+    params?: GetQuranJuzParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuranJuz>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetQuranJuzQueryOptions(juzNumber,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -1160,5 +1531,78 @@ export const useCoverFriendRuku = <TError = ErrorType<ErrorResponse>,
         TContext
       > => {
       return useMutation(getCoverFriendRukuMutationOptions(options), queryClient);
+    }
+
+export const getUpdateCirclePortionUrl = (code: string,) => {
+
+
+
+
+  return `/api/squads/${code}/portions`
+}
+
+/**
+ * @summary Claim, complete, or cover a Para in a Khatam Circle
+ */
+export const updateCirclePortion = async (code: string,
+    circlePortionInput: CirclePortionInput, options?: Parameters<typeof customFetch>[1]): Promise<SquadDetail> => {
+
+  return customFetch<SquadDetail>(getUpdateCirclePortionUrl(code),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(circlePortionInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateCirclePortionMutationKey = () => ['updateCirclePortion'] as const;
+
+export const getUpdateCirclePortionMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCirclePortion>>, TError,UpdateCirclePortionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateCirclePortion>>, TError,UpdateCirclePortionMutationVariables, TContext> => {
+
+const mutationKey = getUpdateCirclePortionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateCirclePortion>>, UpdateCirclePortionMutationVariables> = (props) => {
+          const {code,data} = props ?? {};
+
+          return  updateCirclePortion(code,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateCirclePortionMutationResult = NonNullable<Awaited<ReturnType<typeof updateCirclePortion>>>
+    export type UpdateCirclePortionMutationBody = BodyType<CirclePortionInput>
+    export type UpdateCirclePortionMutationError = ErrorType<ErrorResponse>
+    export type UpdateCirclePortionMutationVariables = {code: string;data: BodyType<CirclePortionInput>}
+
+    /** @summary Claim, complete, or cover a Para in a Khatam Circle */
+export const useUpdateCirclePortion = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCirclePortion>>, TError,UpdateCirclePortionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateCirclePortion>>,
+        TError,
+        UpdateCirclePortionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateCirclePortionMutationOptions(options), queryClient);
     }
 

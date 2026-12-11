@@ -16,6 +16,7 @@ export interface SquadMember {
   coveredBy: string | null;
   /** @nullable */
   completedTodayAt: string | null;
+  unitsReadToday?: number;
   rukusReadToday: number;
   isHost: boolean;
 }

@@ -147,7 +147,7 @@ export function formatHijriShort(offset: MoonOffset): string {
 export function buildHijriMonthGrid(offset: MoonOffset): HijriMonthData {
   const adjustedToday = getAdjustedToday(offset);
   const todayParts = getHijriParts(adjustedToday);
-  const todayIsoKey = toIsoKey(adjustedToday);
+  const todayIsoKey = toIsoKey(addDays(adjustedToday, -offset));
 
   // Walk back to Hijri day 1 of this month
   let start = adjustedToday;
@@ -170,14 +170,15 @@ export function buildHijriMonthGrid(offset: MoonOffset): HijriMonthData {
     if (parts.month !== todayParts.month || parts.year !== todayParts.year) {
       break;
     }
-    const isoKey = toIsoKey(cursor);
+    const localDay = addDays(cursor, -offset);
+    const isoKey = toIsoKey(localDay);
     days.push({
       hijriDay: parts.day,
       isoKey,
-      weekday: cursor.getDay(),
+      weekday: localDay.getDay(),
       isToday: isoKey === todayIsoKey,
       isWhiteDay: parts.day === 13 || parts.day === 14 || parts.day === 15,
-      gregorianLabel: GREG_SHORT_FMT.format(cursor),
+      gregorianLabel: GREG_SHORT_FMT.format(localDay),
     });
     cursor = addDays(cursor, 1);
   }

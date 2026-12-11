@@ -88,6 +88,44 @@ export interface QuranPageDetail {
   pagination: QuranPagination;
 }
 
+export type QuranReadingRangeUnit = typeof QuranReadingRangeUnit[keyof typeof QuranReadingRangeUnit];
+
+
+export const QuranReadingRangeUnit = {
+  ruku: 'ruku',
+  page: 'page',
+} as const;
+
+export interface QuranReadingRange {
+  unit: QuranReadingRangeUnit;
+  number: number;
+  firstVerseId: number;
+  versesCount: number;
+}
+
+export interface QuranReadingIndex {
+  portions: QuranReadingRange[];
+}
+
+export interface QuranJuzSummary {
+  juzNumber: number;
+  firstVerseKey: string;
+  lastVerseKey: string;
+  firstVerseId: number;
+  lastVerseId: number;
+  versesCount: number;
+}
+
+export interface QuranJuzsResponse {
+  juzs: QuranJuzSummary[];
+}
+
+export interface QuranJuzDetail {
+  juzNumber: number;
+  verses: QuranVerse[];
+  pagination: QuranPagination;
+}
+
 export interface SurahContextCard {
   chapterId: number;
   surahName: string;
@@ -97,6 +135,55 @@ export interface SurahContextCard {
   historicalContext: string;
   reflectionPrompt: string;
   source: string;
+}
+
+export type ReadingGoalUnit = typeof ReadingGoalUnit[keyof typeof ReadingGoalUnit];
+
+
+export const ReadingGoalUnit = {
+  ruku: 'ruku',
+  page: 'page',
+  para: 'para',
+  surah: 'surah',
+  ayah: 'ayah',
+} as const;
+
+export interface ReadingGoal {
+  unit: ReadingGoalUnit;
+  /**
+     * @minimum 1
+     * @maximum 200
+     */
+  target: number;
+  /** @maxLength 24 */
+  presetId?: string;
+}
+
+export interface CirclePortion {
+  juzNumber: number;
+  memberId: number;
+  /** @nullable */
+  completedById: number | null;
+}
+
+export type CirclePortionInputAction = typeof CirclePortionInputAction[keyof typeof CirclePortionInputAction];
+
+
+export const CirclePortionInputAction = {
+  claim: 'claim',
+  complete: 'complete',
+  cover: 'cover',
+} as const;
+
+export interface CirclePortionInput {
+  /**
+     * @minimum 1
+     * @maximum 30
+     */
+  juzNumber: number;
+  /** @minimum 1 */
+  memberId: number;
+  action: CirclePortionInputAction;
 }
 
 export type SquadMemberStatus = typeof SquadMemberStatus[keyof typeof SquadMemberStatus];
@@ -118,9 +205,19 @@ export interface SquadMember {
   coveredBy: string | null;
   /** @nullable */
   completedTodayAt: string | null;
+  unitsReadToday?: number;
   rukusReadToday: number;
   isHost: boolean;
 }
+
+export type SquadDetailGoalMode = typeof SquadDetailGoalMode[keyof typeof SquadDetailGoalMode];
+
+
+export const SquadDetailGoalMode = {
+  legacy: 'legacy',
+  khatam: 'khatam',
+  shared: 'shared',
+} as const;
 
 export interface SquadDetail {
   id: number;
@@ -130,8 +227,21 @@ export interface SquadDetail {
   completedRukus: number;
   totalRukus: number;
   khatamPercent: number;
+  goalMode?: SquadDetailGoalMode;
+  goal?: ReadingGoal;
+  portions?: CirclePortion[];
+  completedUnits?: number;
+  targetUnits?: number;
   members: SquadMember[];
 }
+
+export type SquadCreateInputGoalMode = typeof SquadCreateInputGoalMode[keyof typeof SquadCreateInputGoalMode];
+
+
+export const SquadCreateInputGoalMode = {
+  khatam: 'khatam',
+  shared: 'shared',
+} as const;
 
 export interface SquadCreateInput {
   /**
@@ -144,6 +254,8 @@ export interface SquadCreateInput {
      * @maxLength 24
      */
   memberName: string;
+  goalMode?: SquadCreateInputGoalMode;
+  goal?: ReadingGoal;
 }
 
 export interface SquadJoinInput {
@@ -168,6 +280,11 @@ export interface SquadCheckInInput {
   status: SquadCheckInInputStatus;
   /**
      * @minimum 0
+     * @maximum 200
+     */
+  unitsRead?: number;
+  /**
+     * @minimum 0
      * @maximum 5
      */
   rukusDelta?: number;
@@ -181,4 +298,56 @@ export interface SquadCoverInput {
      */
   coveredByName: string;
 }
+
+export type GetQuranChapterParams = {
+  /**
+   * @minimum 1
+   * @maximum 6236
+   */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  per_page?: number;
+};
+
+export type GetQuranRukuParams = {
+  /**
+   * @minimum 1
+   * @maximum 6236
+   */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  per_page?: number;
+};
+
+export type GetQuranPageParams = {
+  /**
+   * @minimum 1
+   * @maximum 6236
+   */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  per_page?: number;
+};
+
+export type GetQuranJuzParams = {
+  /**
+   * @minimum 1
+   * @maximum 6236
+   */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  per_page?: number;
+};
 

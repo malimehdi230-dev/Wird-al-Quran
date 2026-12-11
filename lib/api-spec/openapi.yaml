@@ -62,6 +62,18 @@ paths:
             type: integer
             minimum: 1
             maximum: 114
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 6236
+        - name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
       responses:
         "200":
           description: Chapter metadata and verses
@@ -91,11 +103,23 @@ paths:
         - name: rukuNumber
           in: path
           required: true
-          description: Ruku number from 1 to 556
+          description: Ruku number from 1 to 558
           schema:
             type: integer
             minimum: 1
-            maximum: 556
+            maximum: 558
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 6236
+        - name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
       responses:
         "200":
           description: Verses for the requested Ruku
@@ -130,6 +154,18 @@ paths:
             type: integer
             minimum: 1
             maximum: 604
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 6236
+        - name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
       responses:
         "200":
           description: Verses for the requested Mushaf page
@@ -139,6 +175,74 @@ paths:
                 $ref: "#/components/schemas/QuranPageDetail"
         "400":
           description: Invalid page number
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Upstream Quran Foundation API error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /quran/reading-index:
+    get:
+      operationId: getQuranReadingIndex
+      tags: [quran]
+      summary: Get Mushaf page and Ruku verse ranges for reading progress
+      responses:
+        "200":
+          description: Canonical reading portions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuranReadingIndex"
+  /quran/juzs:
+    get:
+      operationId: listQuranJuzs
+      tags: [quran]
+      summary: List Quran Paras and verse boundaries
+      responses:
+        "200":
+          description: Para metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuranJuzsResponse"
+  /quran/juz/{juzNumber}:
+    get:
+      operationId: getQuranJuz
+      tags: [quran]
+      summary: Get verses for a Para
+      parameters:
+        - name: juzNumber
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 30
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 6236
+        - name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+      responses:
+        "200":
+          description: Verses for the requested Para
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuranJuzDetail"
+        "400":
+          description: Invalid Para number or pagination
           content:
             application/json:
               schema:
@@ -355,6 +459,41 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /squads/{code}/portions:
+    post:
+      operationId: updateCirclePortion
+      tags: [squads]
+      summary: Claim, complete, or cover a Para in a Khatam Circle
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CirclePortionInput"
+      responses:
+        "200":
+          description: Updated Circle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SquadDetail"
+        "400":
+          description: Invalid portion or action
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Portion already claimed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 components:
   schemas:
     HealthStatus:
@@ -550,6 +689,63 @@ components:
         - pageNumber
         - verses
         - pagination
+    QuranReadingRange:
+      type: object
+      required: [unit, number, firstVerseId, versesCount]
+      properties:
+        unit:
+          enum: [ruku, page]
+          type: string
+        number:
+          type: integer
+        firstVerseId:
+          type: integer
+        versesCount:
+          type: integer
+    QuranReadingIndex:
+      type: object
+      required: [portions]
+      properties:
+        portions:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuranReadingRange"
+    QuranJuzSummary:
+      type: object
+      required: [juzNumber, firstVerseKey, lastVerseKey, firstVerseId, lastVerseId, versesCount]
+      properties:
+        juzNumber:
+          type: integer
+        firstVerseKey:
+          type: string
+        lastVerseKey:
+          type: string
+        firstVerseId:
+          type: integer
+        lastVerseId:
+          type: integer
+        versesCount:
+          type: integer
+    QuranJuzsResponse:
+      type: object
+      required: [juzs]
+      properties:
+        juzs:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuranJuzSummary"
+    QuranJuzDetail:
+      type: object
+      required: [juzNumber, verses, pagination]
+      properties:
+        juzNumber:
+          type: integer
+        verses:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuranVerse"
+        pagination:
+          $ref: "#/components/schemas/QuranPagination"
     SurahContextCard:
       type: object
       properties:
@@ -578,6 +774,44 @@ components:
         - historicalContext
         - reflectionPrompt
         - source
+    ReadingGoal:
+      type: object
+      required: [unit, target]
+      properties:
+        unit:
+          type: string
+          enum: [ruku, page, para, surah, ayah]
+        target:
+          type: integer
+          minimum: 1
+          maximum: 200
+        presetId:
+          type: string
+          maxLength: 24
+    CirclePortion:
+      type: object
+      required: [juzNumber, memberId, completedById]
+      properties:
+        juzNumber:
+          type: integer
+        memberId:
+          type: integer
+        completedById:
+          type: ["integer", "null"]
+    CirclePortionInput:
+      type: object
+      required: [juzNumber, memberId, action]
+      properties:
+        juzNumber:
+          type: integer
+          minimum: 1
+          maximum: 30
+        memberId:
+          type: integer
+          minimum: 1
+        action:
+          type: string
+          enum: [claim, complete, cover]
     SquadMember:
       type: object
       properties:
@@ -594,6 +828,8 @@ components:
           type: ["string", "null"]
         completedTodayAt:
           type: ["string", "null"]
+        unitsReadToday:
+          type: integer
         rukusReadToday:
           type: integer
         isHost:
@@ -624,6 +860,19 @@ components:
           type: integer
         khatamPercent:
           type: number
+        goalMode:
+          type: string
+          enum: [legacy, khatam, shared]
+        goal:
+          $ref: "#/components/schemas/ReadingGoal"
+        portions:
+          type: array
+          items:
+            $ref: "#/components/schemas/CirclePortion"
+        completedUnits:
+          type: integer
+        targetUnits:
+          type: integer
         members:
           type: array
           items:
@@ -648,6 +897,11 @@ components:
           type: string
           minLength: 1
           maxLength: 24
+        goalMode:
+          type: string
+          enum: [khatam, shared]
+        goal:
+          $ref: "#/components/schemas/ReadingGoal"
       required:
         - squadName
         - memberName
@@ -668,6 +922,10 @@ components:
         status:
           type: string
           enum: [done, paused, pending]
+        unitsRead:
+          type: integer
+          minimum: 0
+          maximum: 200
         rukusDelta:
           type: integer
           minimum: 0

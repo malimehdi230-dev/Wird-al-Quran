@@ -5,6 +5,9 @@
  * API specification for Wird al-Quran
  * OpenAPI spec version: 0.1.0
  */
+import type { CirclePortion } from './circlePortion';
+import type { ReadingGoal } from './readingGoal';
+import type { SquadDetailGoalMode } from './squadDetailGoalMode';
 import type { SquadMember } from './squadMember';
 
 export interface SquadDetail {
@@ -15,5 +18,10 @@ export interface SquadDetail {
   completedRukus: number;
   totalRukus: number;
   khatamPercent: number;
+  goalMode?: SquadDetailGoalMode;
+  goal?: ReadingGoal;
+  portions?: CirclePortion[];
+  completedUnits?: number;
+  targetUnits?: number;
   members: SquadMember[];
 }

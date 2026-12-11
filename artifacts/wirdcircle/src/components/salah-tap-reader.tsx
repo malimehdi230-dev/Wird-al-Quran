@@ -34,7 +34,7 @@ export function SalahTapReader({
 
   return (
     <div className="space-y-4" data-testid="salah-tap-reader">
-      {verses.map((verse) => {
+      {verses.map((verse, verseIndex) => {
         const words = verse.words.filter((w) => w.charTypeName === "word");
         const startIndex = runningIndex;
         runningIndex += words.length;
@@ -177,6 +177,7 @@ export function SalahTapReader({
                     <button
                       type="button"
                       onClick={() => onToggleMastered(activeInThisVerse.wordKey)}
+                      aria-pressed={masteredSet.has(activeInThisVerse.wordKey)}
                       data-testid={`button-mark-known-${activeInThisVerse.word.id}`}
                       className={cn(
                         "ease-quiet inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs",
@@ -193,7 +194,7 @@ export function SalahTapReader({
                   </div>
                 </div>
               </div>
-            ) : (
+            ) : verseIndex === 0 && (
               <p className="mt-4 border-t border-border pt-3 text-xs text-muted-foreground">
                 Tap any Arabic word above for its exact meaning, transliteration, and audio.
               </p>

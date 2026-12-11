@@ -6,9 +6,11 @@ import { cn } from "@/lib/utils";
 interface QariAudioBarProps {
   verses: QuranVerse[];
   label: string;
+  onPlay?: () => void;
+  pauseSignal?: string | null;
 }
 
-export function QariAudioBar({ verses, label }: QariAudioBarProps) {
+export function QariAudioBar({ verses, label, onPlay, pauseSignal }: QariAudioBarProps) {
   const playableVerses = verses.filter((v) => Boolean(v.audioUrl));
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -31,6 +33,12 @@ export function QariAudioBar({ verses, label }: QariAudioBarProps) {
       audioRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (!pauseSignal) return;
+    audioRef.current?.pause();
+    setIsPlaying(false);
+  }, [pauseSignal]);
 
   const playAt = (index: number) => {
     const verse = playableVerses[index];
@@ -81,6 +89,7 @@ export function QariAudioBar({ verses, label }: QariAudioBarProps) {
       return;
     }
 
+    onPlay?.();
     if (audioRef.current && audioRef.current.paused && audioRef.current.currentTime > 0) {
       setIsPlaying(true);
       audioRef.current.play().catch(() => setIsPlaying(false));
@@ -96,7 +105,7 @@ export function QariAudioBar({ verses, label }: QariAudioBarProps) {
 
   return (
     <div
-      className="mb-6 rounded-xl border border-border bg-card px-4 py-3 sm:px-5"
+      className="rounded-xl border border-border bg-card p-2.5 sm:px-4"
       data-testid="bar-qari-audio"
     >
       <div className="flex items-center gap-3">

@@ -221,7 +221,6 @@ export function QuranCompanion({
       { id, question: input, scope: questionScope, context, reply: demoReply },
     ]);
     setDraft("");
-    if (demoReply) return;
     const controller = new AbortController();
     request.current = controller;
     setPending(true);
@@ -229,6 +228,15 @@ export function QuranCompanion({
       setExchanges((items) =>
         items.map((item) => (item.id === id ? { ...item, ...result } : item)),
       );
+    }
+    function settle(error?: string) {
+      if (demoReply) {
+        resolve({ reply: demoReply });
+      } else {
+        resolve({
+          error: error ?? "The companion couldn’t answer right now.",
+        });
+      }
     }
 
     try {
@@ -270,28 +278,24 @@ export function QuranCompanion({
               : 60) *
               1_000,
         );
-        resolve({
-          error: limit.error || "The Companion has reached its message limit.",
-        });
+        settle(limit.error || "The Companion has reached its message limit.");
         return;
       }
       const data = (await response.json()) as Reply | { error: string };
       if (!response.ok || !("citations" in data)) {
-        resolve({
-          error:
-            "error" in data
-              ? data.error
-              : "The companion couldn’t answer right now.",
-        });
+        settle(
+          "error" in data
+            ? data.error
+            : "The companion couldn’t answer right now.",
+        );
         return;
       }
       resolve({ reply: data });
     } catch {
       if (!controller.signal.aborted)
-        resolve({
-          error:
-            "The connection was interrupted. Try sending your question again.",
-        });
+        settle(
+          "The connection was interrupted. Try sending your question again.",
+        );
     } finally {
       if (!controller.signal.aborted) setPending(false);
       request.current = null;

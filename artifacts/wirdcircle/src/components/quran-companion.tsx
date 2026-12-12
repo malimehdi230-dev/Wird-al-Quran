@@ -8,36 +8,16 @@ import {
   LoaderCircle,
 } from "lucide-react";
 import { AppSheet } from "@/components/app-sheet";
+import type { QuranVerse } from "@workspace/api-client-react";
+import {
+  answerDemoQuestion,
+  type CompanionCitation as Citation,
+  type CompanionPassage,
+  type CompanionReply as Reply,
+  type CompanionScope as Scope,
+  type TafsirExcerpt,
+} from "@/lib/demo-companion";
 import { cn } from "@/lib/utils";
-import type { ReaderMode } from "@/lib/wird-goal";
-
-export interface CompanionPassage {
-  mode: ReaderMode;
-  number: number;
-  label: string;
-  focus?: string;
-}
-
-interface Citation {
-  verseKey: string;
-  chapterId: number;
-  textUthmani: string;
-  translation: string;
-  translationName: string;
-}
-
-type Scope = Omit<CompanionPassage, "label">;
-type TafsirExcerpt = { text: string; source: string; verseKey: string };
-
-interface Reply {
-  kind: "answer" | "redirect" | "clarify";
-  text: string;
-  source?: string;
-  citations: Citation[];
-  tafsir?: TafsirExcerpt;
-  commentary?: TafsirExcerpt[];
-  subject?: Scope;
-}
 
 interface Exchange {
   id: number;
@@ -167,10 +147,12 @@ function Commentary({ entries }: { entries: TafsirExcerpt[] }) {
 
 export function QuranCompanion({
   passage,
+  demoVerses,
   onClose,
   onCitation,
 }: {
   passage: CompanionPassage;
+  demoVerses?: readonly QuranVerse[];
   onClose: () => void;
   onCitation: (citation: Citation) => void;
 }) {
@@ -230,14 +212,18 @@ export function QuranCompanion({
       input.length > MAX_QUESTION
     )
       return;
-    const controller = new AbortController();
-    request.current = controller;
     const id = ++nextId.current;
+    const demoReply = demoVerses
+      ? answerDemoQuestion(input, questionScope, context, demoVerses)
+      : undefined;
     setExchanges((items) => [
       ...items.slice(-11),
-      { id, question: input, scope: questionScope, context },
+      { id, question: input, scope: questionScope, context, reply: demoReply },
     ]);
     setDraft("");
+    if (demoReply) return;
+    const controller = new AbortController();
+    request.current = controller;
     setPending(true);
     function resolve(result: Pick<Exchange, "reply" | "error">) {
       setExchanges((items) =>
@@ -324,7 +310,11 @@ export function QuranCompanion({
       }}
       title="Quran Companion"
       titleClassName="text-[1.45rem] sm:text-3xl"
-      description="Ask about a Surah, a passage, or the Quran."
+      description={
+        demoVerses
+          ? "Explore sample answers and the passage open in your reader."
+          : "Ask about a Surah, a passage, or the Quran."
+      }
       tall
       testId="quran-companion-read"
       width="max-w-[36rem]"
@@ -525,7 +515,9 @@ export function QuranCompanion({
               : wait > 60
                 ? `Try again in about ${Math.ceil(wait / 60)} min.`
                 : `Try again in ${wait}s.`
-            : "Quran sources provided by Quran Foundation."}
+            : demoVerses
+              ? "Judge Demo Mode · Sample Companion answers"
+              : "Quran sources provided by Quran Foundation."}
         </p>
       </form>
     </AppSheet>

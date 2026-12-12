@@ -29,7 +29,8 @@ import { useAudio } from "@/hooks/use-audio";
 import { AppSheet } from "@/components/app-sheet";
 import { MushafReading } from "@/components/mushaf-reading";
 import { QariAudioBar } from "@/components/qari-audio-bar";
-import { QuranCompanion, type CompanionPassage } from "@/components/quran-companion";
+import { QuranCompanion } from "@/components/quran-companion";
+import type { CompanionPassage } from "@/lib/demo-companion";
 import { QuranNavigator } from "@/components/quran-navigator";
 import { SurahContextCard } from "@/components/surah-context-card";
 import {
@@ -277,6 +278,7 @@ type QuranPassage = Awaited<
 >;
 export function ReadScreen() {
   const {
+    demo,
     goal,
     goalCount,
     goalPercent,
@@ -547,7 +549,7 @@ export function ReadScreen() {
           </span>
           <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
         </button>
-        <div aria-live="polite">
+        <div data-tour-target="reader-progress" aria-live="polite">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="font-medium">
               {goalProgressText(goal, goalCount)}
@@ -736,6 +738,7 @@ export function ReadScreen() {
               <button
                 type="button"
                 disabled={allVisibleRead}
+                data-tour-target="reader-mark"
                 onClick={() => readThrough(verses.length - 1)}
                 className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-3 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-60"
               >
@@ -845,7 +848,9 @@ export function ReadScreen() {
       )}
       {companion && (
         <QuranCompanion
+          key={demo ? "demo" : "live"}
           passage={companion}
+          demoVerses={demo ? verses : undefined}
           onClose={() => setCompanion(null)}
           onCitation={({ chapterId, verseKey }) => {
             setCompanion(null);

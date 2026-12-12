@@ -85,7 +85,6 @@ export function HomeScreen() {
           <button
             type="button"
             onClick={() => setGoalSheetOpen(true)}
-            data-tour-target="home-goal"
             aria-label={
               profileName ? "Edit your name and goal" : "Add your name"
             }

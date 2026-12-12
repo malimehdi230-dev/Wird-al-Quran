@@ -230,7 +230,7 @@ interface AppState {
 const Ctx = createContext<AppState | null>(null);
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
-  const [profileName, setSavedProfileName] = useState(() => {
+  const [savedProfileName, setSavedProfileName] = useState(() => {
     try {
       return normalizeProfileName(
         localStorage.getItem("wc-profile-name") ??
@@ -241,13 +241,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       return "";
     }
   });
-  const setProfileName = (name: string) => {
-    const nextName = normalizeProfileName(name);
-    setSavedProfileName(nextName);
-    try {
-      localStorage.setItem("wc-profile-name", nextName);
-    } catch {}
-  };
   const [theme, setTheme] = useState<Theme>(() =>
     typeof window !== "undefined" && localStorage.getItem("wc-theme") === "dark"
       ? "dark"
@@ -256,8 +249,21 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [demo, setDemo] = useState<boolean>(() =>
     typeof window !== "undefined" && localStorage.getItem("wc-demo") === "1",
   );
+  const [demoProfileName, setDemoProfileName] = useState("");
+  const profileName = demo ? demoProfileName : savedProfileName;
+  const setProfileName = (name: string) => {
+    const nextName = normalizeProfileName(name);
+    if (demo) {
+      setDemoProfileName(nextName);
+      return;
+    }
+    setSavedProfileName(nextName);
+    try {
+      localStorage.setItem("wc-profile-name", nextName);
+    } catch {}
+  };
   const [judgeTourOpen, setJudgeTourOpen] = useState(
-    () => demo && localStorage.getItem("wc-judge-tour-seen") !== "1",
+    () => demo && localStorage.getItem("wc-judge-tour-v2-seen") !== "1",
   );
   const [activeTab, setTab] = useState<NavTab>(tabFromUrl);
   const setActiveTab = useCallback((tab: NavTab) => {
@@ -511,6 +517,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   function startJudgeDemo() {
     setDemoGoal(DEFAULT_GOAL);
+    setDemoProfileName("");
     setDemoReaderLocation(DEMO_READER_LOCATION);
     setDemoSquad(INITIAL_DEMO_SQUAD);
     setDemoMemberName("Ali");
@@ -525,7 +532,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   function closeJudgeTour() {
     setJudgeTourOpen(false);
-    try { localStorage.setItem("wc-judge-tour-seen", "1"); } catch {}
+    try { localStorage.setItem("wc-judge-tour-v2-seen", "1"); } catch {}
   }
 
   useEffect(() => {

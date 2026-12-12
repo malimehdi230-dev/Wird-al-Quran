@@ -1,35 +1,44 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowLeft, ArrowRight, BookOpen } from "lucide-react";
-import { useAppState, type NavTab } from "@/lib/app-state";
+import { GoalPicker } from "@/components/goal-picker";
+import { PROFILE_NAME_LIMIT, useAppState, type NavTab } from "@/lib/app-state";
 import { cn } from "@/lib/utils";
 
 const steps: {
   tab: NavTab;
-  target: string;
+  target?: string;
+  fallbackTarget?: string;
   title: string;
   description: string;
 }[] = [
   {
     tab: "home",
-    target: "home-goal",
-    title: "Set your daily Wird",
+    title: "Set up your daily Wird",
     description:
-      "Open preferences to choose how much Quran you want to read each day. Add your name there to personalize your milestone cards.",
+      "Set the name that appears on your sample milestone cards and choose what you want to read each day.",
   },
   {
     tab: "read",
     target: "reader-browse",
-    title: "Find a passage and start reading",
+    title: "Find a passage",
     description:
-      "Browse by Surah, Para, or Ruku. Mark ayat as read to count them toward your daily Wird.",
+      "Browse by Surah, Para, Ruku, or page. The demo starts in Al-Fatihah so you can try a short reading session.",
+  },
+  {
+    tab: "read",
+    target: "reader-mark",
+    fallbackTarget: "reader-progress",
+    title: "Log your reading",
+    description:
+      "Use Mark shown ayahs read at the end of the passage, or open an ayah’s menu to mark up to that point. Your progress counts toward the goal you chose.",
   },
   {
     tab: "read",
     target: "reader-companion",
     title: "Ask the Quran Companion",
     description:
-      "Ask about the passage on screen or explore a question across the Quran. Open ayah references from the answer to read them in context.",
+      "Try a question about Al-Fatihah or switch to Across the Quran and ask about patience. Tap an ayah reference to jump to it.",
   },
   {
     tab: "squad",
@@ -55,22 +64,40 @@ const steps: {
 ];
 
 function Walkthrough() {
-  const { setActiveTab, closeJudgeTour } = useAppState();
+  const {
+    setActiveTab,
+    closeJudgeTour,
+    goal,
+    setGoal,
+    profileName,
+    setProfileName,
+  } = useAppState();
   const [index, setIndex] = useState(0);
+  const [name, setName] = useState(profileName);
+  const [draftGoal, setDraftGoal] = useState(goal);
   const [spotlight, setSpotlight] = useState<DOMRect | null>(null);
-  const next = useRef<HTMLButtonElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
   const step = steps[index];
+  const setup = index === 0;
   const last = index === steps.length - 1;
 
   useEffect(() => {
     setActiveTab(step.tab);
     setSpotlight(null);
+    if (!step.target) return;
     let frame = 0;
     let anchor: HTMLElement | null = null;
     function locate() {
-      const target = document.querySelector<HTMLElement>(
+      const mark = document.querySelector<HTMLElement>(
         `[data-tour-target="${step.target}"]`,
       );
+      const target =
+        mark ??
+        (step.fallbackTarget
+          ? document.querySelector<HTMLElement>(
+              `[data-tour-target="${step.fallbackTarget}"]`,
+            )
+          : null);
       if (!target) {
         anchor = null;
         setSpotlight(null);
@@ -107,8 +134,13 @@ function Walkthrough() {
     };
   }, [setActiveTab, step]);
 
-  function advance() {
+  function advance(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     if (!last) {
+      if (setup) {
+        setProfileName(name);
+        setGoal(draftGoal);
+      }
       setIndex(index + 1);
       return;
     }
@@ -126,7 +158,7 @@ function Walkthrough() {
     >
       <Dialog.Portal>
         <Dialog.Overlay
-          className={cn("fixed inset-0 z-[60]", !spotlight && "bg-black/65")}
+          className={cn("fixed inset-0 z-50", !spotlight && "bg-black/65")}
         >
           {spotlight && (
             <div
@@ -145,14 +177,16 @@ function Walkthrough() {
           data-testid="judge-tour"
           onOpenAutoFocus={(event) => {
             event.preventDefault();
-            next.current?.focus();
+            title.current?.focus();
           }}
           onPointerDownOutside={(event) => event.preventDefault()}
           className={cn(
-            "fixed inset-x-4 z-[61] mx-auto max-w-sm rounded-2xl border border-primary/20 bg-card p-4 text-card-foreground shadow-2xl sm:p-5",
-            spotlight && spotlight.bottom > window.innerHeight * 0.58
-              ? "top-[max(1rem,env(safe-area-inset-top))]"
-              : "bottom-[max(1rem,env(safe-area-inset-bottom))]",
+            "fixed inset-x-4 z-[51] mx-auto max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-2xl border border-primary/20 bg-card p-4 text-card-foreground shadow-2xl outline-none sm:p-5",
+            setup
+              ? "top-1/2 max-w-md -translate-y-1/2"
+              : spotlight && spotlight.bottom > window.innerHeight * 0.58
+                ? "top-[max(1rem,env(safe-area-inset-top))] max-w-sm"
+                : "bottom-[max(1rem,env(safe-area-inset-bottom))] max-w-sm",
           )}
         >
           <div className="flex items-center justify-between gap-2">
@@ -164,40 +198,75 @@ function Walkthrough() {
             </Dialog.Close>
           </div>
           <div aria-live="polite" aria-atomic="true">
-            <Dialog.Title className="font-display text-3xl leading-none">
+            <Dialog.Title
+              ref={title}
+              tabIndex={-1}
+              className="font-display text-3xl leading-none outline-none"
+            >
               {step.title}
             </Dialog.Title>
             <Dialog.Description className="mt-2 text-sm leading-relaxed text-muted-foreground">
               {step.description}
             </Dialog.Description>
           </div>
-          <div className="mt-4 flex items-center justify-end gap-2">
-            {index > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setIndex(index - 1);
-                  if (index === 1) next.current?.focus();
-                }}
-                className="inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold hover:bg-muted"
-              >
-                <ArrowLeft className="size-4" aria-hidden="true" /> Back
-              </button>
+          <form onSubmit={advance}>
+            {setup && (
+              <div className="my-4 space-y-4 rounded-xl border border-border bg-muted/20 p-3 sm:p-4">
+                <div className="space-y-2">
+                  <label
+                    htmlFor="judge-demo-name"
+                    className="block text-sm font-semibold"
+                  >
+                    Your name{" "}
+                    <span className="font-normal text-muted-foreground">
+                      (optional)
+                    </span>
+                  </label>
+                  <input
+                    id="judge-demo-name"
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    maxLength={PROFILE_NAME_LIMIT}
+                    autoComplete="nickname"
+                    placeholder="e.g. Amina"
+                    dir="auto"
+                    className="min-h-11 w-full rounded-xl border border-border bg-background px-3 text-base outline-none focus:border-primary/65"
+                  />
+                </div>
+                <GoalPicker value={draftGoal} onChange={setDraftGoal} />
+              </div>
             )}
-            <button
-              ref={next}
-              type="button"
-              onClick={advance}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:opacity-90"
-            >
-              {last ? "Start reading" : "Next"}
-              {last ? (
-                <BookOpen className="size-4" aria-hidden="true" />
-              ) : (
-                <ArrowRight className="size-4" aria-hidden="true" />
+            {setup && (
+              <p className="text-xs text-muted-foreground">
+                These settings apply to your demo session.
+              </p>
+            )}
+            <div className="mt-4 flex items-center justify-end gap-2">
+              {!setup && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIndex(index - 1);
+                    if (index === 1) title.current?.focus();
+                  }}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold hover:bg-muted"
+                >
+                  <ArrowLeft className="size-4" aria-hidden="true" /> Back
+                </button>
               )}
-            </button>
-          </div>
+              <button
+                type="submit"
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:opacity-90"
+              >
+                {setup ? "Save and continue" : last ? "Start reading" : "Next"}
+                {last ? (
+                  <BookOpen className="size-4" aria-hidden="true" />
+                ) : (
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+          </form>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

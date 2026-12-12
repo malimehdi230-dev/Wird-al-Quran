@@ -95,6 +95,7 @@ export async function rankCompanionSources(
 
   try {
     const signal = AbortSignal.timeout(4_000);
+    let quotaDelay: number | undefined;
     for (const key of keys) {
       if (signal.aborted || !(await takeGeminiRequest())) return null;
       const response = await fetch(
@@ -113,8 +114,11 @@ export async function rankCompanionSources(
       if (!response.ok) {
         const data = (await response.json().catch(() => ({}))) as GeminiError;
         if (response.status === 429) {
-          await pauseGeminiRequests(waitForQuota(response, data));
-          return null;
+          quotaDelay = Math.min(
+            quotaDelay ?? Number.POSITIVE_INFINITY,
+            waitForQuota(response, data),
+          );
+          continue;
         }
         const invalidCredential = data.error?.details?.some(
           ({ reason }) =>
@@ -150,6 +154,9 @@ export async function rankCompanionSources(
       )
         return null;
       return [...new Set(result.sourceIds)].map((id) => keysById.get(id)!);
+    }
+    if (quotaDelay !== undefined) {
+      await pauseGeminiRequests(quotaDelay);
     }
   } catch {
     // The source-based answer remains available during provider failures.

@@ -39,6 +39,7 @@ export const squadMembersTable = pgTable("squad_members", {
   rukusReadToday: integer("rukus_read_today").notNull().default(0),
   checkInDay: text("check_in_day"),
   unitsReadToday: integer("units_read_today").notNull().default(0),
+  readerKeyHash: text("reader_key_hash"),
   isHost: boolean("is_host").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
@@ -50,6 +51,8 @@ export const circlePortionsTable = pgTable("circle_portions", {
   juzNumber: integer("juz_number").notNull(),
   memberId: integer("member_id").notNull().references(() => squadMembersTable.id, { onDelete: "cascade" }),
   completedById: integer("completed_by_id").references(() => squadMembersTable.id, { onDelete: "set null" }),
+  versesRead: integer("verses_read").notNull().default(0),
+  verseCount: integer("verse_count"),
 }, (table) => [primaryKey({ columns: [table.squadId, table.juzNumber] })]);
 
 export const insertSquadSchema = createInsertSchema(squadsTable).omit({

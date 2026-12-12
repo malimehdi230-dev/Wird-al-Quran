@@ -5,8 +5,10 @@
  * API specification for Wird al-Quran
  * OpenAPI spec version: 0.1.0
  */
+import type { CircleReaderKey } from './circleReaderKey';
 
 export interface SquadJoinInput {
+  readerKey?: CircleReaderKey;
   /**
      * @minLength 1
      * @maxLength 24

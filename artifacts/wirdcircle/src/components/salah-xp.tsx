@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BookOpen, Share2, Sparkles } from "lucide-react";
+import { BookOpen, ChevronRight, MessageCircle, Share2, Sparkles } from "lucide-react";
 import {
   useGetQuranChapter,
   getGetQuranChapterQueryKey,
@@ -9,6 +9,7 @@ import { useAudio } from "@/hooks/use-audio";
 import { PRAYER_DECK, TOTAL_CORE_PRAYER_WORDS, countMasteredWords } from "@/lib/salah-deck";
 import { SalahTapReader } from "@/components/salah-tap-reader";
 import { KhushuQuiz } from "@/components/khushu-quiz";
+import { QuranCompanion, type CompanionPassage } from "@/components/quran-companion";
 import { StoryCardModal } from "@/components/story-card-modal";
 import { ErrorState, VerseSkeleton } from "@/components/states";
 import { cn } from "@/lib/utils";
@@ -22,12 +23,14 @@ export function SalahXP() {
     toggleMastered,
     overallSalahPercent,
     totalSalahMastered,
+    openReader,
   } = useAppState();
   const { playingKey, toggle } = useAudio();
 
   const [selectedSurahId, setSelectedSurahId] = useState<number>(1);
   const [mode, setMode] = useState<SalahMode>("learn");
   const [storyOpen, setStoryOpen] = useState<boolean>(false);
+  const [companion, setCompanion] = useState<CompanionPassage | null>(null);
 
   const chapterQ = useGetQuranChapter(selectedSurahId, undefined, {
     query: {
@@ -192,6 +195,26 @@ export function SalahXP() {
         })}
       </div>
 
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => setCompanion({
+          mode: "surah",
+          number: selectedSurahId,
+          label: "Surah " + activeDeckMeta.nameSimple,
+        })}
+        className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 text-left text-sm font-semibold text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        <span className="inline-flex items-center gap-2">
+          <MessageCircle className="size-4 shrink-0" aria-hidden="true" />
+          <span className="flex flex-col py-2">
+            <span>Salah Companion</span>
+            <span className="text-xs font-normal text-muted-foreground">Ask about {activeDeckMeta.nameSimple} or prayer</span>
+          </span>
+        </span>
+        <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
+      </button>
+
       {/* Tap Words Reader OR 60s Khushu Quiz */}
       {chapterQ.isLoading ? (
         <VerseSkeleton count={3} />
@@ -223,6 +246,17 @@ export function SalahXP() {
         />
       )}
 
+      {companion && (
+        <QuranCompanion
+          passage={companion}
+          source="salah"
+          onClose={() => setCompanion(null)}
+          onCitation={({ chapterId, verseKey }) => {
+            setCompanion(null);
+            openReader("surah", chapterId, verseKey);
+          }}
+        />
+      )}
       <StoryCardModal
         open={storyOpen}
         onClose={() => setStoryOpen(false)}

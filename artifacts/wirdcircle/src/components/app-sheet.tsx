@@ -12,6 +12,7 @@ export function AppSheet({
   tall = false,
   testId,
   width = "max-w-md",
+  titleClassName,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -21,6 +22,7 @@ export function AppSheet({
   tall?: boolean;
   testId?: string;
   width?: string;
+  titleClassName?: string;
 }) {
   const sheetRef = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -59,7 +61,7 @@ export function AppSheet({
         >
           <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-5">
             <div className="min-w-0">
-              <Dialog.Title className="font-display text-3xl leading-none">
+              <Dialog.Title className={cn("font-display text-3xl leading-none", titleClassName)}>
                 {title}
               </Dialog.Title>
               {description && (

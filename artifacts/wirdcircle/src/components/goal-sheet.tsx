@@ -1,4 +1,10 @@
-import { Moon, PauseCircle, Sun } from "lucide-react";
+import {
+  ArrowUpRight,
+  MessageSquareText,
+  Moon,
+  PauseCircle,
+  Sun,
+} from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { AppSheet } from "@/components/app-sheet";
 import { GoalPicker } from "@/components/goal-picker";
@@ -133,6 +139,17 @@ export function GoalSheet() {
             {demo ? "Demo Mode On" : "Judge Demo Mode"}
           </button>
         </div>
+        <a
+          href="https://tally.so/r/WJAP4Q"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex min-h-11 items-center gap-2.5 rounded-xl border border-border bg-background px-3.5 text-sm font-semibold text-primary hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          <MessageSquareText className="size-4 shrink-0" aria-hidden="true" />
+          <span>Send feedback</span>
+          <span className="sr-only"> (opens in a new tab)</span>
+          <ArrowUpRight className="ml-auto size-4 shrink-0" aria-hidden="true" />
+        </a>
       </div>
     </AppSheet>
   );

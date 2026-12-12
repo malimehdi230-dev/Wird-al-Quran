@@ -6,8 +6,10 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CirclePortionInputAction } from './circlePortionInputAction';
+import type { CircleReaderKey } from './circleReaderKey';
 
 export interface CirclePortionInput {
+  readerKey?: CircleReaderKey;
   /**
      * @minimum 1
      * @maximum 30

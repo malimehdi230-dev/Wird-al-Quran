@@ -344,6 +344,7 @@ export const GetSurahContextResponse = zod.object({
 /**
  * @summary Create a new 4-friend Squad Khatam
  */
+export const createSquadBodyReaderKeyRegExp = new RegExp('^[a-f0-9]{64}$');
 export const createSquadBodySquadNameMin = 2;
 export const createSquadBodySquadNameMax = 32;
 
@@ -358,6 +359,7 @@ export const createSquadBodyGoalPresetIdMax = 24;
 
 
 export const CreateSquadBody = zod.object({
+  "readerKey": zod.string().regex(createSquadBodyReaderKeyRegExp).optional(),
   "squadName": zod.string().min(createSquadBodySquadNameMin).max(createSquadBodySquadNameMax),
   "memberName": zod.string().min(createSquadBodyMemberNameMin).max(createSquadBodyMemberNameMax),
   "goalMode": zod.enum(['khatam', 'shared']).optional(),
@@ -372,6 +374,10 @@ export const createSquadResponseGoalTargetMin = 1;
 export const createSquadResponseGoalTargetMax = 200;
 
 export const createSquadResponseGoalPresetIdMax = 24;
+
+export const createSquadResponsePortionsItemVersesReadMin = 0;
+
+export const createSquadResponsePortionsItemVerseCountMin = 1;
 
 
 
@@ -392,10 +398,14 @@ export const CreateSquadResponse = zod.object({
   "portions": zod.array(zod.object({
   "juzNumber": zod.int(),
   "memberId": zod.int(),
-  "completedById": zod.int().nullable()
+  "completedById": zod.int().nullable(),
+  "versesRead": zod.int().min(createSquadResponsePortionsItemVersesReadMin).optional(),
+  "verseCount": zod.int().min(createSquadResponsePortionsItemVerseCountMin).nullish()
 })).optional(),
   "completedUnits": zod.int().optional(),
   "targetUnits": zod.int().optional(),
+  "progressDay": zod.string().optional().describe('UTC calendar day for shared daily progress'),
+  "viewerMemberId": zod.int().optional().describe('Member ID returned when creating or joining a Circle'),
   "members": zod.array(zod.object({
   "id": zod.int(),
   "name": zod.string(),
@@ -429,6 +439,10 @@ export const getSquadResponseGoalTargetMax = 200;
 
 export const getSquadResponseGoalPresetIdMax = 24;
 
+export const getSquadResponsePortionsItemVersesReadMin = 0;
+
+export const getSquadResponsePortionsItemVerseCountMin = 1;
+
 
 
 export const GetSquadResponse = zod.object({
@@ -448,10 +462,14 @@ export const GetSquadResponse = zod.object({
   "portions": zod.array(zod.object({
   "juzNumber": zod.int(),
   "memberId": zod.int(),
-  "completedById": zod.int().nullable()
+  "completedById": zod.int().nullable(),
+  "versesRead": zod.int().min(getSquadResponsePortionsItemVersesReadMin).optional(),
+  "verseCount": zod.int().min(getSquadResponsePortionsItemVerseCountMin).nullish()
 })).optional(),
   "completedUnits": zod.int().optional(),
   "targetUnits": zod.int().optional(),
+  "progressDay": zod.string().optional().describe('UTC calendar day for shared daily progress'),
+  "viewerMemberId": zod.int().optional().describe('Member ID returned when creating or joining a Circle'),
   "members": zod.array(zod.object({
   "id": zod.int(),
   "name": zod.string(),
@@ -480,12 +498,14 @@ export const JoinSquadParams = zod.object({
   "code": zod.coerce.string().min(joinSquadPathCodeMin).max(joinSquadPathCodeMax).regex(joinSquadPathCodeRegExp).describe('Short shareable squad code')
 })
 
+export const joinSquadBodyReaderKeyRegExp = new RegExp('^[a-f0-9]{64}$');
 export const joinSquadBodyMemberNameMin = 1;
 export const joinSquadBodyMemberNameMax = 24;
 
 
 
 export const JoinSquadBody = zod.object({
+  "readerKey": zod.string().regex(joinSquadBodyReaderKeyRegExp).optional(),
   "memberName": zod.string().min(joinSquadBodyMemberNameMin).max(joinSquadBodyMemberNameMax)
 })
 
@@ -493,6 +513,10 @@ export const joinSquadResponseGoalTargetMin = 1;
 export const joinSquadResponseGoalTargetMax = 200;
 
 export const joinSquadResponseGoalPresetIdMax = 24;
+
+export const joinSquadResponsePortionsItemVersesReadMin = 0;
+
+export const joinSquadResponsePortionsItemVerseCountMin = 1;
 
 
 
@@ -513,10 +537,14 @@ export const JoinSquadResponse = zod.object({
   "portions": zod.array(zod.object({
   "juzNumber": zod.int(),
   "memberId": zod.int(),
-  "completedById": zod.int().nullable()
+  "completedById": zod.int().nullable(),
+  "versesRead": zod.int().min(joinSquadResponsePortionsItemVersesReadMin).optional(),
+  "verseCount": zod.int().min(joinSquadResponsePortionsItemVerseCountMin).nullish()
 })).optional(),
   "completedUnits": zod.int().optional(),
   "targetUnits": zod.int().optional(),
+  "progressDay": zod.string().optional().describe('UTC calendar day for shared daily progress'),
+  "viewerMemberId": zod.int().optional().describe('Member ID returned when creating or joining a Circle'),
   "members": zod.array(zod.object({
   "id": zod.int(),
   "name": zod.string(),
@@ -545,6 +573,7 @@ export const CheckInSquadMemberParams = zod.object({
   "code": zod.coerce.string().min(checkInSquadMemberPathCodeMin).max(checkInSquadMemberPathCodeMax).regex(checkInSquadMemberPathCodeRegExp).describe('Short shareable squad code')
 })
 
+export const checkInSquadMemberBodyReaderKeyRegExp = new RegExp('^[a-f0-9]{64}$');
 export const checkInSquadMemberBodyUnitsReadMin = 0;
 export const checkInSquadMemberBodyUnitsReadMax = 200;
 
@@ -554,6 +583,7 @@ export const checkInSquadMemberBodyRukusDeltaMax = 5;
 
 
 export const CheckInSquadMemberBody = zod.object({
+  "readerKey": zod.string().regex(checkInSquadMemberBodyReaderKeyRegExp).optional(),
   "memberId": zod.int(),
   "status": zod.enum(['done', 'paused', 'pending']),
   "unitsRead": zod.int().min(checkInSquadMemberBodyUnitsReadMin).max(checkInSquadMemberBodyUnitsReadMax).optional(),
@@ -564,6 +594,10 @@ export const checkInSquadMemberResponseGoalTargetMin = 1;
 export const checkInSquadMemberResponseGoalTargetMax = 200;
 
 export const checkInSquadMemberResponseGoalPresetIdMax = 24;
+
+export const checkInSquadMemberResponsePortionsItemVersesReadMin = 0;
+
+export const checkInSquadMemberResponsePortionsItemVerseCountMin = 1;
 
 
 
@@ -584,10 +618,14 @@ export const CheckInSquadMemberResponse = zod.object({
   "portions": zod.array(zod.object({
   "juzNumber": zod.int(),
   "memberId": zod.int(),
-  "completedById": zod.int().nullable()
+  "completedById": zod.int().nullable(),
+  "versesRead": zod.int().min(checkInSquadMemberResponsePortionsItemVersesReadMin).optional(),
+  "verseCount": zod.int().min(checkInSquadMemberResponsePortionsItemVerseCountMin).nullish()
 })).optional(),
   "completedUnits": zod.int().optional(),
   "targetUnits": zod.int().optional(),
+  "progressDay": zod.string().optional().describe('UTC calendar day for shared daily progress'),
+  "viewerMemberId": zod.int().optional().describe('Member ID returned when creating or joining a Circle'),
   "members": zod.array(zod.object({
   "id": zod.int(),
   "name": zod.string(),
@@ -616,12 +654,17 @@ export const CoverFriendRukuParams = zod.object({
   "code": zod.coerce.string().min(coverFriendRukuPathCodeMin).max(coverFriendRukuPathCodeMax).regex(coverFriendRukuPathCodeRegExp).describe('Short shareable squad code')
 })
 
+export const coverFriendRukuBodyReaderKeyRegExp = new RegExp('^[a-f0-9]{64}$');
+export const coverFriendRukuBodyCovererIdMin = 1;
+
 export const coverFriendRukuBodyCoveredByNameMin = 1;
 export const coverFriendRukuBodyCoveredByNameMax = 24;
 
 
 
 export const CoverFriendRukuBody = zod.object({
+  "readerKey": zod.string().regex(coverFriendRukuBodyReaderKeyRegExp).optional(),
+  "covererId": zod.int().min(coverFriendRukuBodyCovererIdMin).optional(),
   "targetMemberId": zod.int(),
   "coveredByName": zod.string().min(coverFriendRukuBodyCoveredByNameMin).max(coverFriendRukuBodyCoveredByNameMax)
 })
@@ -630,6 +673,10 @@ export const coverFriendRukuResponseGoalTargetMin = 1;
 export const coverFriendRukuResponseGoalTargetMax = 200;
 
 export const coverFriendRukuResponseGoalPresetIdMax = 24;
+
+export const coverFriendRukuResponsePortionsItemVersesReadMin = 0;
+
+export const coverFriendRukuResponsePortionsItemVerseCountMin = 1;
 
 
 
@@ -650,10 +697,14 @@ export const CoverFriendRukuResponse = zod.object({
   "portions": zod.array(zod.object({
   "juzNumber": zod.int(),
   "memberId": zod.int(),
-  "completedById": zod.int().nullable()
+  "completedById": zod.int().nullable(),
+  "versesRead": zod.int().min(coverFriendRukuResponsePortionsItemVersesReadMin).optional(),
+  "verseCount": zod.int().min(coverFriendRukuResponsePortionsItemVerseCountMin).nullish()
 })).optional(),
   "completedUnits": zod.int().optional(),
   "targetUnits": zod.int().optional(),
+  "progressDay": zod.string().optional().describe('UTC calendar day for shared daily progress'),
+  "viewerMemberId": zod.int().optional().describe('Member ID returned when creating or joining a Circle'),
   "members": zod.array(zod.object({
   "id": zod.int(),
   "name": zod.string(),
@@ -675,6 +726,7 @@ export const UpdateCirclePortionParams = zod.object({
   "code": zod.coerce.string()
 })
 
+export const updateCirclePortionBodyReaderKeyRegExp = new RegExp('^[a-f0-9]{64}$');
 export const updateCirclePortionBodyJuzNumberMin = 1;
 export const updateCirclePortionBodyJuzNumberMax = 30;
 
@@ -683,6 +735,7 @@ export const updateCirclePortionBodyMemberIdMin = 1;
 
 
 export const UpdateCirclePortionBody = zod.object({
+  "readerKey": zod.string().regex(updateCirclePortionBodyReaderKeyRegExp).optional(),
   "juzNumber": zod.int().min(updateCirclePortionBodyJuzNumberMin).max(updateCirclePortionBodyJuzNumberMax),
   "memberId": zod.int().min(updateCirclePortionBodyMemberIdMin),
   "action": zod.enum(['claim', 'complete', 'cover'])
@@ -692,6 +745,10 @@ export const updateCirclePortionResponseGoalTargetMin = 1;
 export const updateCirclePortionResponseGoalTargetMax = 200;
 
 export const updateCirclePortionResponseGoalPresetIdMax = 24;
+
+export const updateCirclePortionResponsePortionsItemVersesReadMin = 0;
+
+export const updateCirclePortionResponsePortionsItemVerseCountMin = 1;
 
 
 
@@ -712,10 +769,99 @@ export const UpdateCirclePortionResponse = zod.object({
   "portions": zod.array(zod.object({
   "juzNumber": zod.int(),
   "memberId": zod.int(),
-  "completedById": zod.int().nullable()
+  "completedById": zod.int().nullable(),
+  "versesRead": zod.int().min(updateCirclePortionResponsePortionsItemVersesReadMin).optional(),
+  "verseCount": zod.int().min(updateCirclePortionResponsePortionsItemVerseCountMin).nullish()
 })).optional(),
   "completedUnits": zod.int().optional(),
   "targetUnits": zod.int().optional(),
+  "progressDay": zod.string().optional().describe('UTC calendar day for shared daily progress'),
+  "viewerMemberId": zod.int().optional().describe('Member ID returned when creating or joining a Circle'),
+  "members": zod.array(zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "initials": zod.string(),
+  "status": zod.enum(['done', 'pending', 'paused', 'covered']),
+  "coveredBy": zod.string().nullable(),
+  "completedTodayAt": zod.string().nullable(),
+  "unitsReadToday": zod.int().optional(),
+  "rukusReadToday": zod.int(),
+  "isHost": zod.boolean()
+}))
+})
+
+
+/**
+ * @summary Share a member's reading totals with their Circle
+ */
+export const SyncCircleProgressParams = zod.object({
+  "code": zod.coerce.string()
+})
+
+export const syncCircleProgressBodyReaderKeyRegExp = new RegExp('^[a-f0-9]{64}$');
+export const syncCircleProgressBodyMemberIdMin = 1;
+
+export const syncCircleProgressBodyDayRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+export const syncCircleProgressBodyUnitsReadMin = 1;
+export const syncCircleProgressBodyUnitsReadMax = 200;
+
+export const syncCircleProgressBodyPortionsItemJuzNumberMin = 1;
+export const syncCircleProgressBodyPortionsItemJuzNumberMax = 30;
+
+export const syncCircleProgressBodyPortionsItemVersesReadMin = 1;
+export const syncCircleProgressBodyPortionsItemVersesReadMax = 6236;
+
+export const syncCircleProgressBodyPortionsMax = 30;
+
+
+
+export const SyncCircleProgressBody = zod.object({
+  "readerKey": zod.string().regex(syncCircleProgressBodyReaderKeyRegExp).optional(),
+  "memberId": zod.int().min(syncCircleProgressBodyMemberIdMin),
+  "day": zod.string().regex(syncCircleProgressBodyDayRegExp).optional(),
+  "unitsRead": zod.int().min(syncCircleProgressBodyUnitsReadMin).max(syncCircleProgressBodyUnitsReadMax).optional(),
+  "portions": zod.array(zod.object({
+  "juzNumber": zod.int().min(syncCircleProgressBodyPortionsItemJuzNumberMin).max(syncCircleProgressBodyPortionsItemJuzNumberMax),
+  "versesRead": zod.int().min(syncCircleProgressBodyPortionsItemVersesReadMin).max(syncCircleProgressBodyPortionsItemVersesReadMax)
+})).max(syncCircleProgressBodyPortionsMax).optional()
+})
+
+export const syncCircleProgressResponseGoalTargetMin = 1;
+export const syncCircleProgressResponseGoalTargetMax = 200;
+
+export const syncCircleProgressResponseGoalPresetIdMax = 24;
+
+export const syncCircleProgressResponsePortionsItemVersesReadMin = 0;
+
+export const syncCircleProgressResponsePortionsItemVerseCountMin = 1;
+
+
+
+export const SyncCircleProgressResponse = zod.object({
+  "id": zod.int(),
+  "code": zod.string(),
+  "name": zod.string(),
+  "streakDays": zod.int(),
+  "completedRukus": zod.int(),
+  "totalRukus": zod.int(),
+  "khatamPercent": zod.number(),
+  "goalMode": zod.enum(['legacy', 'khatam', 'shared']).optional(),
+  "goal": zod.object({
+  "unit": zod.enum(['ruku', 'page', 'para', 'surah', 'ayah']),
+  "target": zod.int().min(syncCircleProgressResponseGoalTargetMin).max(syncCircleProgressResponseGoalTargetMax),
+  "presetId": zod.string().max(syncCircleProgressResponseGoalPresetIdMax).optional()
+}).optional(),
+  "portions": zod.array(zod.object({
+  "juzNumber": zod.int(),
+  "memberId": zod.int(),
+  "completedById": zod.int().nullable(),
+  "versesRead": zod.int().min(syncCircleProgressResponsePortionsItemVersesReadMin).optional(),
+  "verseCount": zod.int().min(syncCircleProgressResponsePortionsItemVerseCountMin).nullish()
+})).optional(),
+  "completedUnits": zod.int().optional(),
+  "targetUnits": zod.int().optional(),
+  "progressDay": zod.string().optional().describe('UTC calendar day for shared daily progress'),
+  "viewerMemberId": zod.int().optional().describe('Member ID returned when creating or joining a Circle'),
   "members": zod.array(zod.object({
   "id": zod.int(),
   "name": zod.string(),

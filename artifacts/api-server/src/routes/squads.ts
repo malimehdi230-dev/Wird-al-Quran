@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { and, asc, eq } from "drizzle-orm";
-import { randomInt } from "node:crypto";
+import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import {
   circlePortionsTable,
   db,
@@ -15,7 +15,9 @@ import {
   CheckInSquadMemberBody,
   CoverFriendRukuBody,
   UpdateCirclePortionBody,
+  SyncCircleProgressBody,
 } from "@workspace/api-zod";
+import { getQuranJuzs } from "../lib/quranFoundation";
 
 const router: IRouter = Router();
 const TOTAL_QURAN_RUKUS = 556;
@@ -23,6 +25,22 @@ const MAX_MEMBERS = 100;
 const UNIT_LIMITS = { ruku: 20, page: 50, para: 30, surah: 114, ayah: 200 };
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+let juzVerseCounts: Promise<Map<number, number>> | undefined;
+
+function getJuzVerseCounts() {
+  juzVerseCounts ??= getQuranJuzs()
+    .then(
+      ({ juzs }) =>
+        new Map(
+          juzs.map(({ juzNumber, versesCount }) => [juzNumber, versesCount]),
+        ),
+    )
+    .catch((error) => {
+      juzVerseCounts = undefined;
+      throw error;
+    });
+  return juzVerseCounts;
+}
 
 class CircleRequestError extends Error {
   constructor(
@@ -68,6 +86,30 @@ const circleMembers = (connection: Transaction | typeof db, id: number) =>
     .where(eq(squadMembersTable.squadId, id))
     .orderBy(asc(squadMembersTable.id));
 
+function readerKeyHash(readerKey: string) {
+  return createHash("sha256").update(readerKey).digest("hex");
+}
+
+function verifyCircleReader(
+  member: { readerKeyHash: string | null },
+  readerKey?: string,
+) {
+  const saved = member.readerKeyHash;
+  if (
+    saved &&
+    (!readerKey ||
+      !timingSafeEqual(
+        Buffer.from(saved, "hex"),
+        Buffer.from(readerKeyHash(readerKey), "hex"),
+      ))
+  ) {
+    throw new CircleRequestError(
+      403,
+      "Join this Circle on this device before updating reading.",
+    );
+  }
+}
+
 function codeFor(value: string | string[]) {
   const code = (Array.isArray(value) ? value[0] : value)?.trim().toUpperCase();
   if (!code || !/^[A-Z0-9]{6,10}$/.test(code))
@@ -89,7 +131,7 @@ async function findCircle(
   return circle;
 }
 
-async function detail(circle: SquadRow) {
+async function detail(circle: SquadRow, viewerMemberId?: number) {
   const rows = await circleMembers(db, circle.id);
   const portions =
     circle.goalMode === "khatam"
@@ -146,6 +188,8 @@ async function detail(circle: SquadRow) {
     totalRukus: TOTAL_QURAN_RUKUS,
     completedUnits,
     targetUnits,
+    progressDay: today,
+    viewerMemberId,
     khatamPercent: targetUnits
       ? Math.min(100, Math.round((completedUnits / targetUnits) * 1000) / 10)
       : 0,
@@ -185,7 +229,7 @@ router.post("/squads", async (req, res) => {
       .json({ error: "Enter a valid circle name, display name, and goal." });
     return;
   }
-  const circle = await db.transaction(async (tx) => {
+  const { circle, memberId } = await db.transaction(async (tx) => {
     for (let attempt = 0; attempt < 5; attempt++) {
       const [created] = await tx
         .insert(squadsTable)
@@ -200,23 +244,28 @@ router.post("/squads", async (req, res) => {
         .onConflictDoNothing({ target: squadsTable.code })
         .returning();
       if (!created) continue;
-      await tx
+      const [member] = await tx
         .insert(squadMembersTable)
         .values({
           squadId: created.id,
           name: memberName,
           initials: initials(memberName),
           isHost: true,
-        });
-      return created;
+          readerKeyHash: input.data.readerKey
+            ? readerKeyHash(input.data.readerKey)
+            : null,
+        })
+        .returning({ id: squadMembersTable.id });
+      return { circle: created, memberId: member.id };
     }
     throw new Error("Could not allocate a unique circle code.");
   });
-  res.status(201).json(await detail(circle));
+  res.status(201).json(await detail(circle, memberId));
 });
 
 router.get("/squads/:code", async (req, res) => {
   try {
+    res.setHeader("Cache-Control", "no-store");
     res.json(await detail(await findCircle(db, codeFor(req.params.code))));
   } catch (error) {
     respondToError(error, res);
@@ -232,23 +281,49 @@ router.post("/squads/:code/join", async (req, res) => {
   }
   try {
     const code = codeFor(req.params.code);
-    const circle = await db.transaction(async (tx) => {
+    const key =
+      input.success && input.data.readerKey
+        ? readerKeyHash(input.data.readerKey)
+        : null;
+    const { circle, memberId } = await db.transaction(async (tx) => {
       const group = await findCircle(tx, code, true);
       const members = await circleMembers(tx, group.id);
-      if (
-        members.some(
-          (member) => member.name.toLowerCase() === name.toLowerCase(),
-        )
-      )
-        return group;
+      const sameDevice =
+        key && members.find((member) => member.readerKeyHash === key);
+      if (sameDevice) return { circle: group, memberId: sameDevice.id };
+      const sameName = members.filter(
+        (member) => member.name.toLowerCase() === name.toLowerCase(),
+      );
+      const legacyMember = sameName.find(
+        (member) => member.readerKeyHash === null,
+      );
+      if (legacyMember) {
+        if (key)
+          await tx
+            .update(squadMembersTable)
+            .set({ readerKeyHash: key })
+            .where(eq(squadMembersTable.id, legacyMember.id));
+        return { circle: group, memberId: legacyMember.id };
+      }
+      if (!key && sameName.length)
+        throw new CircleRequestError(
+          409,
+          "Choose a different display name or refresh the app.",
+        );
       if (members.length >= MAX_MEMBERS)
         throw new CircleRequestError(409, "This circle is full.");
-      await tx
+      const [member] = await tx
         .insert(squadMembersTable)
-        .values({ squadId: group.id, name, initials: initials(name) });
-      return group;
+        .values({
+          squadId: group.id,
+          name,
+          initials: initials(name),
+          readerKeyHash: key,
+        })
+        .returning({ id: squadMembersTable.id });
+      return { circle: group, memberId: member.id };
     });
-    res.json(await detail(circle));
+    res.json(await detail(circle, memberId));
   } catch (error) {
     respondToError(error, res);
   }
@@ -300,6 +375,7 @@ router.post("/squads/:code/checkin", async (req, res) => {
           ),
         );
       if (!member) throw new CircleRequestError(404, "Member not found.");
+      verifyCircleReader(member, input.data.readerKey);
       if (circle.goalMode === "khatam")
         throw new CircleRequestError(
           400,
@@ -384,13 +460,17 @@ router.post("/squads/:code/cover", async (req, res) => {
       const target = members.find(
         (member) => member.id === input.data.targetMemberId,
       );
-      const coverer = members.find(
-        (member) =>
-          member.name.toLowerCase() ===
-          cleanName(input.data.coveredByName, 24).toLowerCase(),
-      );
+      const coverer =
+        input.data.covererId === undefined
+          ? members.find(
+              (member) =>
+                member.name.toLowerCase() ===
+                cleanName(input.data.coveredByName, 24).toLowerCase(),
+            )
+          : members.find((member) => member.id === input.data.covererId);
       if (!target || !coverer)
         throw new CircleRequestError(404, "Member not found.");
+      verifyCircleReader(coverer, input.data.readerKey);
       if (target.id === coverer.id)
         throw new CircleRequestError(400, "Choose another member to cover.");
       const today = getDay();
@@ -450,8 +530,9 @@ router.post("/squads/:code/portions", async (req, res) => {
           "This circle uses a shared daily goal.",
         );
       const members = await circleMembers(tx, group.id);
-      if (!members.some((member) => member.id === memberId))
-        throw new CircleRequestError(404, "Member not found.");
+      const member = members.find((member) => member.id === memberId);
+      if (!member) throw new CircleRequestError(404, "Member not found.");
+      verifyCircleReader(member, input.data.readerKey);
       const where = and(
         eq(circlePortionsTable.squadId, group.id),
         eq(circlePortionsTable.juzNumber, juzNumber),
@@ -488,6 +569,161 @@ router.post("/squads/:code/portions", async (req, res) => {
       return group;
     });
     res.json(await detail(circle));
+  } catch (error) {
+    respondToError(error, res);
+  }
+});
+
+router.post("/squads/:code/progress", async (req, res) => {
+  const parsed = SyncCircleProgressBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Enter valid Circle reading totals." });
+    return;
+  }
+
+  try {
+    const code = codeFor(req.params.code);
+    const { memberId, readerKey, portions, day, unitsRead } = parsed.data;
+    const circle = await findCircle(db, code);
+    if (
+      circle.goalMode === "legacy" ||
+      (circle.goalMode === "khatam" &&
+        (!portions?.length || unitsRead !== undefined || day)) ||
+      (circle.goalMode === "shared" &&
+        (!day || unitsRead === undefined || portions))
+    ) {
+      throw new CircleRequestError(
+        400,
+        "Choose the progress format for this Circle.",
+      );
+    }
+
+    let verseCounts: Map<number, number> | undefined;
+    if (circle.goalMode === "khatam") {
+      const members = await circleMembers(db, circle.id);
+      const member = members.find((member) => member.id === memberId);
+      if (!member) throw new CircleRequestError(404, "Member not found.");
+      verifyCircleReader(member, readerKey);
+      verseCounts = await getJuzVerseCounts().catch(() => {
+        throw new CircleRequestError(
+          503,
+          "Para details are temporarily unavailable. Try syncing again.",
+        );
+      });
+    }
+
+    await db.transaction(async (tx) => {
+      const group = await findCircle(tx, code, true);
+      const [member] = await tx
+        .select()
+        .from(squadMembersTable)
+        .where(
+          and(
+            eq(squadMembersTable.id, memberId),
+            eq(squadMembersTable.squadId, group.id),
+          ),
+        );
+      if (!member) throw new CircleRequestError(404, "Member not found.");
+      verifyCircleReader(member, readerKey);
+      if (group.goalMode === "khatam" && portions && verseCounts) {
+        const reported = new Map<number, number>();
+        for (const { juzNumber, versesRead } of portions) {
+          reported.set(
+            juzNumber,
+            Math.max(versesRead, reported.get(juzNumber) ?? 0),
+          );
+        }
+        const assignments = await tx
+          .select()
+          .from(circlePortionsTable)
+          .where(
+            and(
+              eq(circlePortionsTable.squadId, group.id),
+              eq(circlePortionsTable.memberId, memberId),
+            ),
+          );
+        if (
+          [...reported.keys()].some(
+            (number) => !assignments.some((item) => item.juzNumber === number),
+          )
+        ) {
+          throw new CircleRequestError(
+            400,
+            "Only your assigned Paras can receive your progress.",
+          );
+        }
+        for (const assignment of assignments) {
+          const number = assignment.juzNumber;
+          const verseCount = verseCounts.get(number);
+          const count = reported.get(number);
+          if (
+            assignment.completedById !== null ||
+            !verseCount ||
+            count === undefined
+          )
+            continue;
+          const versesRead = Math.min(
+            verseCount,
+            Math.max(count, assignment.versesRead),
+          );
+          if (
+            versesRead === assignment.versesRead &&
+            verseCount === assignment.verseCount
+          )
+            continue;
+          await tx
+            .update(circlePortionsTable)
+            .set({
+              versesRead,
+              verseCount,
+              completedById: versesRead === verseCount ? memberId : null,
+            })
+            .where(
+              and(
+                eq(circlePortionsTable.squadId, group.id),
+                eq(circlePortionsTable.juzNumber, number),
+              ),
+            );
+        }
+        return;
+      }
+
+      const today = getDay();
+      if (
+        group.goalMode !== "shared" ||
+        day !== today ||
+        unitsRead === undefined
+      )
+        return;
+      const current = member.checkInDay === today;
+      if (
+        current &&
+        (member.status === "covered" ||
+          member.status === "done" ||
+          member.unitsReadToday >= unitsRead)
+      )
+        return;
+      const count = Math.min(unitsRead, group.goalTarget);
+      const done = count === group.goalTarget;
+      await tx
+        .update(squadMembersTable)
+        .set({
+          status: done
+            ? "done"
+            : current && member.status === "paused"
+              ? "paused"
+              : "pending",
+          checkInDay: today,
+          unitsReadToday: count,
+          coveredBy: null,
+          completedTodayAt: done ? new Date().toISOString() : null,
+        })
+        .where(eq(squadMembersTable.id, memberId));
+      if (done) await updateStreak(tx, group, today);
+    });
+
+    res.setHeader("Cache-Control", "no-store");
+    res.json(await detail(await findCircle(db, code)));
   } catch (error) {
     respondToError(error, res);
   }

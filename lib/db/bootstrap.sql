@@ -5,6 +5,8 @@ CREATE TABLE "circle_portions" (
 	"juz_number" integer NOT NULL,
 	"member_id" integer NOT NULL,
 	"completed_by_id" integer,
+	"verses_read" integer DEFAULT 0 NOT NULL,
+	"verse_count" integer,
 	CONSTRAINT "circle_portions_squad_id_juz_number_pk" PRIMARY KEY("squad_id","juz_number")
 );
 
@@ -19,6 +21,7 @@ CREATE TABLE "squad_members" (
 	"rukus_read_today" integer DEFAULT 0 NOT NULL,
 	"check_in_day" text,
 	"units_read_today" integer DEFAULT 0 NOT NULL,
+	"reader_key_hash" text,
 	"is_host" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
@@ -42,4 +45,10 @@ ALTER TABLE "circle_portions" ADD CONSTRAINT "circle_portions_member_id_squad_me
 ALTER TABLE "circle_portions" ADD CONSTRAINT "circle_portions_completed_by_id_squad_members_id_fk" FOREIGN KEY ("completed_by_id") REFERENCES "public"."squad_members"("id") ON DELETE set null ON UPDATE no action;
 ALTER TABLE "squad_members" ADD CONSTRAINT "squad_members_squad_id_squads_id_fk" FOREIGN KEY ("squad_id") REFERENCES "public"."squads"("id") ON DELETE cascade ON UPDATE no action;
 CREATE INDEX "squad_members_squad_idx" ON "squad_members" USING btree ("squad_id");
+CREATE TABLE "companion_rate_limits" (
+	"bucket" text PRIMARY KEY NOT NULL,
+	"requests" integer NOT NULL,
+	"expires_at" timestamp with time zone NOT NULL
+);
+CREATE INDEX "companion_rate_limits_expiry_idx" ON "companion_rate_limits" ("expires_at");
 COMMIT;

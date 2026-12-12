@@ -44,3 +44,29 @@ The API rewrite in `artifacts/wirdcircle/vercel.json` uses `https://wird-al-qura
 ## 4. Verify the judge link
 
 On the website’s production domain, check `/api/healthz` and `/api/quran/chapter/114` again to verify the rewrite. In the website, complete the Judge Demo and download the Daily Wird card. Exit Demo and create a Circle to verify the Postgres connection, then use the Circle’s join code in a private browser window to confirm that it can be retrieved from another session.
+
+## 5. Enable the Quran Companion
+
+For an existing Neon database, run [`lib/db/companion.sql`](lib/db/companion.sql) in the Neon SQL Editor before deploying the new API. A fresh database initialized with `bootstrap.sql` already has the table. The companion uses this table for shared request limits across Vercel instances.
+
+The companion uses the API project’s existing Quran Foundation credentials. It works with verse references, Quran translations, available tafsir excerpts, and built-in topic summaries. Gemini is optional and only selects among matching topics. Its requests contain catalog labels and topic IDs.
+
+| Optional API project variable | Value |
+| --- | --- |
+| `GEMINI_API_KEY` | Gemini API key, stored only on the Express project |
+| `GEMINI_API_KEY_BACKUP_1`, `GEMINI_API_KEY_BACKUP_2` | Optional replacement credentials for an invalid or expired key |
+| `GEMINI_MODEL` | Exact Gemini text model ID available to that key |
+| `COMPANION_RATE_SECRET` | Stable random secret for hashing client networks |
+| `COMPANION_ORIGINS` | Comma-separated HTTPS origins when deploying the website to additional domains |
+
+The API enforces 8 questions per minute and 45 per day per IPv4 address or IPv6 /64, with shared limits of 60 per minute and 900 per day. Optional Gemini requests have their own shared limits of 5 per minute and 100 per day. The app displays the retry time when a question is throttled.
+
+On a Gemini quota response, the API pauses Gemini calls across instances and continues answering from Quran sources. Backup credentials are used for authentication failures. Import Gemini keys as Secrets in the Express project's environment settings and redeploy the API project.
+
+In **Read**, open **Ask about this passage**, switch to **Across the Quran**, and ask about patience. Open a citation to verify that it jumps to the ayah. In **SalahXP**, open **Salah Companion**, ask about Al-Fatihah, and then use **Prayer in the Quran** to ask about wudu. Ask about fasting in the Salah Companion to check that it directs you to Read.
+
+## 6. Enable Circle member progress
+
+Run [`lib/db/circle-progress.sql`](lib/db/circle-progress.sql) in the Neon SQL Editor for an existing database before deploying the new API. Fresh databases initialized with `bootstrap.sql` already include the columns. Deploy the API and website from the same revision.
+
+Create a Khatam Circle, join it from a second browser session, and claim a Para. Mark some ayat as read from the first session. In the second session, open **Member progress** and wait for it to refresh or use **Refresh member progress**. Repeat with a Shared Daily Goal to check the daily reading count.

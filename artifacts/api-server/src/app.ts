@@ -2,6 +2,7 @@ import express, { type Express } from "express";
 import cors from "cors";
 import { pinoHttp } from "pino-http";
 import router from "./routes";
+import companionRouter from "./routes/companion";
 import { logger } from "./lib/logger";
 import {
   buildCorsOptions,
@@ -37,6 +38,7 @@ app.use(
   }),
 );
 app.use(cors(buildCorsOptions()));
+app.use("/api/companion", companionRouter);
 app.use(express.json({ limit: "16kb" }));
 app.use(express.urlencoded({ extended: true, limit: "16kb" }));
 

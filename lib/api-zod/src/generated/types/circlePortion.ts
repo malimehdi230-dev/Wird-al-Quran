@@ -11,4 +11,11 @@ export interface CirclePortion {
   memberId: number;
   /** @nullable */
   completedById: number | null;
+  /** @minimum 0 */
+  versesRead?: number;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  verseCount?: number | null;
 }

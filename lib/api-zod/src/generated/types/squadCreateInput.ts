@@ -5,10 +5,12 @@
  * API specification for Wird al-Quran
  * OpenAPI spec version: 0.1.0
  */
+import type { CircleReaderKey } from './circleReaderKey';
 import type { ReadingGoal } from './readingGoal';
 import type { SquadCreateInputGoalMode } from './squadCreateInputGoalMode';
 
 export interface SquadCreateInput {
+  readerKey?: CircleReaderKey;
   /**
      * @minLength 2
      * @maxLength 32

@@ -26,6 +26,7 @@ import type {
 
 import type {
   CirclePortionInput,
+  CircleProgressInput,
   ErrorResponse,
   GetQuranChapterParams,
   GetQuranJuzParams,
@@ -1604,5 +1605,78 @@ export const useUpdateCirclePortion = <TError = ErrorType<ErrorResponse>,
         TContext
       > => {
       return useMutation(getUpdateCirclePortionMutationOptions(options), queryClient);
+    }
+
+export const getSyncCircleProgressUrl = (code: string,) => {
+
+
+
+
+  return `/api/squads/${code}/progress`
+}
+
+/**
+ * @summary Share a member's reading totals with their Circle
+ */
+export const syncCircleProgress = async (code: string,
+    circleProgressInput: CircleProgressInput, options?: Parameters<typeof customFetch>[1]): Promise<SquadDetail> => {
+
+  return customFetch<SquadDetail>(getSyncCircleProgressUrl(code),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(circleProgressInput)
+  }
+);}
+
+
+
+
+
+export const getSyncCircleProgressMutationKey = () => ['syncCircleProgress'] as const;
+
+export const getSyncCircleProgressMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncCircleProgress>>, TError,SyncCircleProgressMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof syncCircleProgress>>, TError,SyncCircleProgressMutationVariables, TContext> => {
+
+const mutationKey = getSyncCircleProgressMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof syncCircleProgress>>, SyncCircleProgressMutationVariables> = (props) => {
+          const {code,data} = props ?? {};
+
+          return  syncCircleProgress(code,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SyncCircleProgressMutationResult = NonNullable<Awaited<ReturnType<typeof syncCircleProgress>>>
+    export type SyncCircleProgressMutationBody = BodyType<CircleProgressInput>
+    export type SyncCircleProgressMutationError = ErrorType<ErrorResponse>
+    export type SyncCircleProgressMutationVariables = {code: string;data: BodyType<CircleProgressInput>}
+
+    /** @summary Share a member's reading totals with their Circle */
+export const useSyncCircleProgress = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncCircleProgress>>, TError,SyncCircleProgressMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof syncCircleProgress>>,
+        TError,
+        SyncCircleProgressMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSyncCircleProgressMutationOptions(options), queryClient);
     }
 

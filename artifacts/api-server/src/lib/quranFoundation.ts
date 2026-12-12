@@ -73,6 +73,7 @@ async function requestTokenForEnv(
 
   const response = await fetch(ENV_URLS[env].auth, {
     method: "POST",
+    signal: AbortSignal.timeout(8_000),
     headers: {
       Authorization: `Basic ${basicAuth}`,
       "Content-Type": "application/x-www-form-urlencoded",
@@ -206,6 +207,7 @@ async function qfFetch<T>(path: string, hasRetried = false): Promise<T> {
   const url = `${ENV_URLS[token.env].api}${path}`;
   const response = await fetch(url, {
     method: "GET",
+    signal: AbortSignal.timeout(8_000),
     headers: {
       "x-auth-token": token.accessToken,
       "x-client-id": clientId,
@@ -633,6 +635,56 @@ export async function getQuranPageByNumber(pageNumber: number, page = 1, perPage
   pagination: NormalizedPagination;
 }> {
   return { pageNumber, ...await fetchVerses(`/verses/by_page/${pageNumber}`, page, perPage) };
+}
+
+const companionVerseParams = {
+  translations: `${PRIMARY_TRANSLATION_ID},${FALLBACK_TRANSLATION_ID}`,
+  fields: "text_uthmani,chapter_id,juz_number,ruku_number,page_number",
+  translation_fields: "resource_name,resource_id,text",
+};
+
+export interface QuranCompanionTafsir {
+  text: string;
+  source: string;
+  verseKey: string;
+}
+
+export async function getQuranCompanionVerse(verseKey: string, includeTafsir = false) {
+  const query = new URLSearchParams(companionVerseParams);
+  if (includeTafsir) query.set("tafsirs", "169");
+  const { verse } = await qfFetch<{
+    verse?: RawVerse & { tafsirs?: { resource_id?: number; name?: string; text?: string }[] };
+  }>(`/verses/by_key/${verseKey}?${query}`);
+  if (!verse) return null;
+  const raw = verse.tafsirs?.find((entry) => entry.resource_id === 169 || entry.name === "Tafsir Ibn Kathir")?.text;
+  const excerpt = raw ? cleanTranslationText(raw.replace(/<\/(?:p|h[1-6]|li|div)>/gi, " ")) : "";
+  const end = excerpt.lastIndexOf(" ", 750);
+  const tafsir: QuranCompanionTafsir | undefined = excerpt ? {
+    text: excerpt.length <= 750 ? excerpt : excerpt.slice(0, end > 0 ? end : 750) + "…",
+    source: "Tafsir Ibn Kathir",
+    verseKey: verse.verse_key,
+  } : undefined;
+  return { ...mapVerse(verse), tafsir };
+}
+
+export async function getQuranCompanionPassagePage(
+  mode: "surah" | "para" | "ruku" | "page",
+  number: number,
+  page: number,
+) {
+  const resource = { surah: "chapter", para: "juz", ruku: "ruku", page: "page" }[mode];
+  const query = new URLSearchParams({
+    ...companionVerseParams,
+    page: String(page),
+    per_page: "50",
+  });
+  const data = await qfFetch<{ verses: RawVerse[]; pagination?: RawPagination }>(
+    `/verses/by_${resource}/${number}?${query}`,
+  );
+  return {
+    verses: (data.verses ?? []).map((verse) => mapVerse(verse)),
+    pagination: mapPagination(data.pagination, data.verses?.length ?? 0),
+  };
 }
 
 interface CuratedContext {

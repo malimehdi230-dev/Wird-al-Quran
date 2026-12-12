@@ -21,6 +21,7 @@ import {
   type SquadDetail,
 } from "@workspace/api-client-react";
 import { AppSheet } from "@/components/app-sheet";
+import { CircleMembers } from "@/components/circle-members";
 import { GoalPicker } from "@/components/goal-picker";
 import {
   Select,
@@ -66,10 +67,15 @@ export function SquadScreen() {
     demo,
     demoSquad,
     setDemoSquad,
+    demoMemberName,
+    setDemoMemberName,
     squadCode,
     setSquadCode,
+    memberCircleCode,
+    circleMemberId,
+    circleReaderKey,
     myName,
-    setMyName,
+    setCircleMember,
     profileName,
     goal,
     openReader,
@@ -84,7 +90,7 @@ export function SquadScreen() {
       queryKey,
       enabled: !demo && !!squadCode,
       retry: false,
-      refetchInterval: 30_000,
+      refetchInterval: 12_000,
     },
   });
   const create = useCreateSquad();
@@ -95,7 +101,6 @@ export function SquadScreen() {
   const [form, setForm] = useState<"create" | "join" | null>(null);
   const [circleName, setCircleName] = useState("");
   const [displayName, setDisplayName] = useState(myName);
-  const [demoMemberName, setDemoMemberName] = useState("Ali");
   const [joinCode, setJoinCode] = useState(squadCode);
   const [mode, setMode] = useState<"khatam" | "shared">("khatam");
   const [sharedGoal, setSharedGoal] = useState<WirdGoal>(goal);
@@ -104,10 +109,15 @@ export function SquadScreen() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const circle = demo ? demoSquad : live.data;
-  const me = circle?.members.find(
-    ({ name }) =>
-      name.toLowerCase() === (demo ? demoMemberName : myName).toLowerCase(),
-  );
+  const me =
+    demo || memberCircleCode === squadCode
+      ? circle?.members.find(({ id, name }) =>
+          demo || circleMemberId === undefined
+            ? name.toLowerCase() ===
+              (demo ? demoMemberName : myName).toLowerCase()
+            : id === circleMemberId,
+        )
+      : undefined;
   const progress = circle && circleProgress(circle);
   const effectiveGoal = circle ? circleGoal(circle) : sharedGoal;
   const readToday = readingLog[todayKey]?.[effectiveGoal.unit]?.length ?? 0;
@@ -128,7 +138,9 @@ export function SquadScreen() {
   };
   const openForm = (type: "create" | "join") => {
     setJoinCode(squadCode);
-    setDisplayName(demo ? demoMemberName : (myName || profileName).slice(0, 24));
+    setDisplayName(
+      demo ? demoMemberName : (myName || profileName).slice(0, 24),
+    );
     setError("");
     setForm(type);
   };
@@ -142,7 +154,11 @@ export function SquadScreen() {
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
-    const name = displayName.trim();
+    const name = displayName
+      .replace(/<[^>]*>/g, "")
+      .replace(/[<>]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
     try {
       if (demo) {
         setDemoMemberName(name);
@@ -179,15 +195,19 @@ export function SquadScreen() {
                 data: {
                   squadName: circleName.trim(),
                   memberName: name,
+                  readerKey: circleReaderKey,
                   goalMode: mode,
                   goal: mode === "shared" ? sharedGoal : undefined,
                 },
               })
             : await join.mutateAsync({
                 code: joinCode,
-                data: { memberName: name },
+                data: { memberName: name, readerKey: circleReaderKey },
               });
-        setMyName(name);
+        const viewer = updated.members.find(
+          ({ id }) => id === updated.viewerMemberId,
+        );
+        setCircleMember(updated.code, viewer?.name ?? name, viewer?.id);
         setSquadCode(updated.code);
         saveCircle(updated);
       }
@@ -227,7 +247,12 @@ export function SquadScreen() {
         saveCircle(
           await portion.mutateAsync({
             code: circle.code,
-            data: { juzNumber, memberId: me.id, action },
+            data: {
+              juzNumber,
+              memberId: me.id,
+              action,
+              readerKey: circleReaderKey,
+            },
           }),
         );
       }
@@ -276,12 +301,18 @@ export function SquadScreen() {
         const updated = targetId
           ? await cover.mutateAsync({
               code: circle.code,
-              data: { targetMemberId: targetId, coveredByName: me.name },
+              data: {
+                targetMemberId: targetId,
+                coveredByName: me.name,
+                covererId: me.id,
+                readerKey: circleReaderKey,
+              },
             })
           : await checkIn.mutateAsync({
               code: circle.code,
               data: {
                 memberId: me.id,
+                readerKey: circleReaderKey,
                 unitsRead: Math.min(readToday, effectiveGoal.target),
                 status: readToday >= effectiveGoal.target ? "done" : "pending",
                 rukusDelta:
@@ -313,6 +344,26 @@ export function SquadScreen() {
       setError("Copy the join code shown on the card to invite someone.");
     }
   }
+
+  const memberProgress = circle && (
+    <CircleMembers
+      key={circle.code}
+      circle={circle}
+      memberId={me?.id}
+      refreshing={live.isFetching}
+      onRefresh={
+        demo
+          ? undefined
+          : () => {
+              void live.refetch();
+            }
+      }
+      onCover={(memberId) => {
+        void logReading(memberId);
+      }}
+      pending={pending}
+    />
+  );
 
   return (
     <div className="space-y-3.5">
@@ -431,9 +482,16 @@ export function SquadScreen() {
               )}
             </div>
           </section>
+          {khatam && memberProgress}
           {khatam ? (
             <section className={panel}>
               <h2 className="font-display text-2xl">Para assignments</h2>
+              {me && (
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Mark ayat as read in your assigned Paras to share your
+                  progress with the Circle.
+                </p>
+              )}
               {me && unclaimed.length > 0 && (
                 <div className="mt-3 flex gap-2">
                   <Select value={selectedPara} onValueChange={setSelectedPara}>
@@ -484,6 +542,10 @@ export function SquadScreen() {
                       : isMine
                         ? "Your portion"
                         : (owner?.name ?? "Claimed");
+                    const readingProgress =
+                      !reader && value.versesRead && value.verseCount
+                        ? ` · ${value.versesRead} / ${value.verseCount} ayat read`
+                        : "";
                     return (
                       <li
                         key={value.juzNumber}
@@ -511,6 +573,7 @@ export function SquadScreen() {
                             </span>
                             <span className="block text-xs text-muted-foreground">
                               {label}
+                              {readingProgress}
                             </span>
                           </span>
                           <ChevronRight className="ml-auto size-4 shrink-0" />
@@ -543,6 +606,12 @@ export function SquadScreen() {
               <p className="mt-1 text-sm text-muted-foreground">
                 {goalLabel(effectiveGoal)} per member
               </p>
+              {circle.goalMode === "shared" && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Reading you mark in the reader updates your Circle
+                  automatically.
+                </p>
+              )}
               {me && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button
@@ -577,61 +646,7 @@ export function SquadScreen() {
               )}
             </section>
           )}
-          <section className={panel}>
-            <h2 className="font-display text-2xl">Members</h2>
-            <ul className="mt-2 divide-y divide-border">
-              {circle.members.map((member) => (
-                <li
-                  key={member.id}
-                  className="flex flex-wrap items-center gap-3 py-2"
-                >
-                  <span className="grid size-9 place-items-center rounded-full border border-border bg-background text-xs font-bold text-primary">
-                    {member.initials}
-                  </span>
-                  <span className="min-w-0 flex-1 text-sm font-semibold">
-                    {member.name}
-                    {member.isHost && (
-                      <span className="ml-1 text-xs font-normal text-muted-foreground">
-                        {" "}
-                        · Host
-                      </span>
-                    )}
-                  </span>
-                  {!khatam && (
-                    <span className="text-xs text-muted-foreground">
-                      {member.status === "done"
-                        ? "Complete"
-                        : member.coveredBy
-                          ? "Covered by " + member.coveredBy
-                          : (member.unitsReadToday ?? member.rukusReadToday) +
-                            " / " +
-                            effectiveGoal.target}
-                    </span>
-                  )}
-                  {!khatam &&
-                    me &&
-                    member.id !== me.id &&
-                    member.status !== "done" &&
-                    member.status !== "covered" && (
-                      <button
-                        type="button"
-                        disabled={pending}
-                        onClick={() => logReading(member.id)}
-                        aria-label={
-                          "Cover " +
-                          member.name +
-                          "’s " +
-                          goalLabel(effectiveGoal)
-                        }
-                        className={quietButton}
-                      >
-                        Cover portion
-                      </button>
-                    )}
-                </li>
-              ))}
-            </ul>
-          </section>
+          {!khatam && memberProgress}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -710,6 +725,10 @@ export function SquadScreen() {
               autoComplete="nickname"
             />
           </label>
+          <p className="text-xs text-muted-foreground">
+            People with the Circle invite can see your display name and Circle
+            reading totals.
+          </p>
           {form === "create" && (
             <div className="space-y-2">
               <label

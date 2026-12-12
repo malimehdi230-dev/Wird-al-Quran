@@ -23,5 +23,9 @@ export interface SquadDetail {
   portions?: CirclePortion[];
   completedUnits?: number;
   targetUnits?: number;
+  /** UTC calendar day for shared daily progress */
+  progressDay?: string;
+  /** Member ID returned when creating or joining a Circle */
+  viewerMemberId?: number;
   members: SquadMember[];
 }

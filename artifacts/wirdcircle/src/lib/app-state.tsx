@@ -10,6 +10,7 @@ import {
   type SetStateAction,
 } from "react";
 import { DEFAULT_GOAL, READER_LIMITS, loadGoal, type ReaderMode, type WirdGoal } from "@/lib/wird-goal";
+import { useCircleReading } from "@/hooks/use-circle-reading";
 import { loadReadingLog, recordReading, type ReadingLog, type ReadingPortion } from "@/lib/wird-progress";
 import { getGetQuranReadingIndexQueryKey, useGetQuranReadingIndex, type SquadDetail } from "@workspace/api-client-react";
 import {
@@ -68,6 +69,16 @@ function tabFromUrl(): NavTab {
   return params.has("squad") ? "squad" : "home";
 }
 
+function loadCircleReaderKey() {
+  try {
+    const saved = localStorage.getItem("wc-circle-reader-key");
+    if (saved && /^[a-f0-9]{64}$/.test(saved)) return saved;
+  } catch {}
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)), (value) =>
+    value.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
 export type WirdLogStatus = "completed" | "paused";
 
 export const INITIAL_DEMO_SQUAD: SquadDetail = {
@@ -86,6 +97,7 @@ export const INITIAL_DEMO_SQUAD: SquadDetail = {
     juzNumber: index + 1,
     memberId: index % 4 + 1,
     completedById: index < 7 ? index % 4 + 1 : null,
+    ...(index === 8 ? { versesRead: 27, verseCount: 159 } : {}),
   })),
   members: [
     {
@@ -186,7 +198,7 @@ interface AppState {
   completedParas: number[];
   markReading: (verseIds: number[], portions: ReadingPortion[]) => void;
   readerLocation: ReaderLocation;
-  openReader: (mode: ReaderMode, number?: number) => void;
+  openReader: (mode: ReaderMode, number?: number, ayah?: string) => void;
   saveReaderAyah: (ayah: string) => void;
   paused: boolean;
   setPaused: (p: boolean) => void;
@@ -209,10 +221,15 @@ interface AppState {
   // Shared Squad state
   demoSquad: SquadDetail;
   setDemoSquad: Dispatch<SetStateAction<SquadDetail>>;
+  demoMemberName: string;
+  setDemoMemberName: (name: string) => void;
   squadCode: string;
   setSquadCode: (code: string) => void;
+  memberCircleCode: string;
+  circleMemberId: number | undefined;
+  circleReaderKey: string;
   myName: string;
-  setMyName: (name: string) => void;
+  setCircleMember: (code: string, name: string, id?: number) => void;
   // Shared SalahXP mastery state
   masteredSet: Set<string>;
   markMastered: (wordKey: string) => void;
@@ -282,9 +299,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     number: 1,
   };
   const updateReaderLocation = demo ? setDemoReaderLocation : setSavedReaderLocation;
-  const openReader = useCallback((mode: ReaderMode, number = 1) => {
+  const openReader = useCallback((mode: ReaderMode, number = 1, ayah?: string) => {
     updateReaderLocation((previous) =>
-      previous?.mode === mode && previous.number === number ? previous : { mode, number },
+      previous?.mode === mode && previous.number === number && (!ayah || previous.ayah === ayah)
+        ? previous
+        : { mode, number, ayah },
     );
     setActiveTab("read");
   }, [setActiveTab, updateReaderLocation]);
@@ -379,6 +398,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   const [demoWirdLog, setDemoWirdLog] = useState<Record<string, WirdLogStatus>>({});
   const [demoSquad, setDemoSquad] = useState<SquadDetail>(INITIAL_DEMO_SQUAD);
+  const [demoMemberName, setDemoMemberName] = useState("Ali");
   const [squadCode, setSquadCode] = useState<string>(() => {
     if (typeof window === "undefined") return "";
     const urlCode = new URLSearchParams(window.location.search).get("squad");
@@ -390,11 +410,34 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       ? localStorage.getItem("wc-member-name") ?? ""
       : "",
   );
+  const [memberCircleCode, setMemberCircleCode] = useState(() => {
+    if (typeof window === "undefined") return "";
+    return localStorage.getItem("wc-member-circle") ?? localStorage.getItem("wc-squad-code") ?? "";
+  });
+  const [circleReaderKey] = useState(loadCircleReaderKey);
+  const [circleMemberId, setCircleMemberId] = useState<number | undefined>(() => {
+    try {
+      const id = Number(localStorage.getItem("wc-circle-member-id"));
+      return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+    } catch { return undefined; }
+  });
+  function setCircleMember(code: string, name: string, id?: number) {
+    setMemberCircleCode(code);
+    setMyName(name);
+    setCircleMemberId(id);
+  }
   useEffect(() => {
     try {
       localStorage.setItem("wc-member-name", myName);
+      localStorage.setItem("wc-member-circle", memberCircleCode);
+      localStorage.setItem("wc-circle-reader-key", circleReaderKey);
+      if (circleMemberId) localStorage.setItem("wc-circle-member-id", String(circleMemberId));
+      else localStorage.removeItem("wc-circle-member-id");
     } catch {}
-  }, [myName]);
+  }, [circleMemberId, circleReaderKey, memberCircleCode, myName]);
+  const { recordCircleReading, resetDemoCircleReading } = useCircleReading({
+    squadCode, memberCircleCode, circleMemberId, circleReaderKey, myName, demo, demoMemberName, demoSquad, setDemoSquad,
+  });
 
   const [savedMastered, setSavedMastered] = useState<Set<string>>(() =>
     loadSavedMasteredSet(),
@@ -434,7 +477,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     const day = todayIsoForOffset(0);
     setClockDay(day);
     updateLog((previous) => recordReading(previous, day, verseIds, portions));
-  }, [demo]);
+    recordCircleReading(verseIds, portions);
+  }, [demo, recordCircleReading]);
 
   const hasReadingToday = (readingLog[todayKey]?.ayah?.length ?? 0) > 0;
   const { data: readingIndex } = useGetQuranReadingIndex({
@@ -484,6 +528,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setDemoGoal(DEFAULT_GOAL);
     setDemoReaderLocation(DEMO_READER_LOCATION);
     setDemoSquad(INITIAL_DEMO_SQUAD);
+    setDemoMemberName("Ali");
+    resetDemoCircleReading();
     setDemoMastered(buildDemoMasteredSet());
     setDemoReading({});
     setDemoWirdLog({});
@@ -613,10 +659,15 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         activeWirdLog,
         demoSquad,
         setDemoSquad,
+        demoMemberName,
+        setDemoMemberName,
         squadCode,
         setSquadCode,
+        memberCircleCode,
+        circleMemberId,
+        circleReaderKey,
         myName,
-        setMyName,
+        setCircleMember,
         masteredSet,
         markMastered,
         toggleMastered,

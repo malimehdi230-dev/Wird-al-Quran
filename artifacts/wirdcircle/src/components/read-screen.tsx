@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Info,
   Languages,
+  MessageCircle,
   Pause,
   Play,
   Search,
@@ -28,6 +29,7 @@ import { useAudio } from "@/hooks/use-audio";
 import { AppSheet } from "@/components/app-sheet";
 import { MushafReading } from "@/components/mushaf-reading";
 import { QariAudioBar } from "@/components/qari-audio-bar";
+import { QuranCompanion, type CompanionPassage } from "@/components/quran-companion";
 import { QuranNavigator } from "@/components/quran-navigator";
 import { SurahContextCard } from "@/components/surah-context-card";
 import {
@@ -80,6 +82,7 @@ function ReaderVerseItem({
   playingKey,
   onToggleAudio,
   onShare,
+  onAsk,
   onRead,
   markedRead,
   inSheet = false,
@@ -90,6 +93,7 @@ function ReaderVerseItem({
   playingKey: string | null;
   onToggleAudio: (key: string, url: string | null) => void;
   onShare: (verse: QuranVerse) => void;
+  onAsk: (verse: QuranVerse) => void;
   onRead: () => void;
   markedRead: boolean;
   inSheet?: boolean;
@@ -117,6 +121,17 @@ function ReaderVerseItem({
           </span>
         )}
         <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onAsk(verse)}
+            aria-haspopup="dialog"
+            aria-label={`Ask about ayah ${verse.verseKey}`}
+            title="Ask about this ayah"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full border border-primary/25 px-2.5 text-xs font-semibold text-primary hover:bg-muted"
+          >
+            <MessageCircle className="size-4" aria-hidden="true" />
+            {inSheet && "Ask"}
+          </button>
           <button
             type="button"
             onClick={onRead}
@@ -280,6 +295,7 @@ export function ReadScreen() {
     typeof readerLocation | null
   >(() => (readerLocation.ayah ? readerLocation : null));
   const [navigatorOpen, setNavigatorOpen] = useState(false);
+  const [companion, setCompanion] = useState<CompanionPassage | null>(null);
   const [contextOpen, setContextOpen] = useState(false);
   const [selectedAyah, setSelectedAyah] = useState<QuranVerse | null>(null);
   const [storyPayload, setStoryPayload] = useState<StoryCardPayload | null>(
@@ -470,6 +486,16 @@ export function ReadScreen() {
   const mushafOwnHeading =
     layout === "mushaf" && readerMode === "surah" && verses.length > 0;
 
+  function askAbout(verse?: QuranVerse) {
+    setSelectedAyah(null);
+    setCompanion({
+      mode: readerMode,
+      number: activeNumber,
+      label: verse ? `Ayah ${verse.verseKey} · ${currentLabel}` : currentLabel,
+      focus: verse?.verseKey,
+    });
+  }
+
   return (
     <div className="space-y-3.5">
       <section className="space-y-3 rounded-2xl border border-border bg-card p-3 sm:p-3.5">
@@ -507,6 +533,18 @@ export function ReadScreen() {
             </button>
           </div>
         </div>
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => askAbout()}
+          className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 text-left text-sm font-semibold text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          <span className="inline-flex items-center gap-2">
+            <MessageCircle className="size-4 shrink-0" aria-hidden="true" />
+            Ask about this passage
+          </span>
+          <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
+        </button>
         <div aria-live="polite">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="font-medium">
@@ -644,7 +682,7 @@ export function ReadScreen() {
               }}
             />
             <p className="px-3 pt-4 text-center text-xs text-cover-ink/75">
-              Tap an ayah number for translation and audio.
+              Tap an ayah number for translation, audio, or a question.
             </p>
           </>
         )}
@@ -686,6 +724,7 @@ export function ReadScreen() {
                 playingKey={playingKey}
                 onToggleAudio={toggle}
                 onShare={shareVerse}
+                onAsk={askAbout}
                 markedRead={todayVerses.has(verse.id)}
                 onRead={() => readThrough(index)}
               />
@@ -786,6 +825,7 @@ export function ReadScreen() {
               showTranslation
               playingKey={playingKey}
               onToggleAudio={toggle}
+              onAsk={askAbout}
               onShare={(verse) => {
                 setSelectedAyah(null);
                 shareVerse(verse);
@@ -800,6 +840,18 @@ export function ReadScreen() {
             />
           </div>
         </AppSheet>
+      )}
+      {companion && (
+        <QuranCompanion
+          passage={companion}
+          source="read"
+          onClose={() => setCompanion(null)}
+          onCitation={({ chapterId, verseKey }) => {
+            setCompanion(null);
+            setRestoreLocation({ mode: "surah", number: chapterId, ayah: verseKey });
+            openReader("surah", chapterId, verseKey);
+          }}
+        />
       )}
       <StoryCardModal
         open={storyPayload !== null}

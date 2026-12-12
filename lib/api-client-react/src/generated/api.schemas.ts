@@ -164,6 +164,46 @@ export interface CirclePortion {
   memberId: number;
   /** @nullable */
   completedById: number | null;
+  /** @minimum 0 */
+  versesRead?: number;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  verseCount?: number | null;
+}
+
+export type CircleProgressInputPortionsItem = {
+  /**
+     * @minimum 1
+     * @maximum 30
+     */
+  juzNumber: number;
+  /**
+     * @minimum 1
+     * @maximum 6236
+     */
+  versesRead: number;
+};
+
+/**
+ * @pattern ^[a-f0-9]{64}$
+ */
+export type CircleReaderKey = string;
+
+export interface CircleProgressInput {
+  readerKey?: CircleReaderKey;
+  /** @minimum 1 */
+  memberId: number;
+  /** @pattern ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ */
+  day?: string;
+  /**
+     * @minimum 1
+     * @maximum 200
+     */
+  unitsRead?: number;
+  /** @maxItems 30 */
+  portions?: CircleProgressInputPortionsItem[];
 }
 
 export type CirclePortionInputAction = typeof CirclePortionInputAction[keyof typeof CirclePortionInputAction];
@@ -176,6 +216,7 @@ export const CirclePortionInputAction = {
 } as const;
 
 export interface CirclePortionInput {
+  readerKey?: CircleReaderKey;
   /**
      * @minimum 1
      * @maximum 30
@@ -232,6 +273,10 @@ export interface SquadDetail {
   portions?: CirclePortion[];
   completedUnits?: number;
   targetUnits?: number;
+  /** UTC calendar day for shared daily progress */
+  progressDay?: string;
+  /** Member ID returned when creating or joining a Circle */
+  viewerMemberId?: number;
   members: SquadMember[];
 }
 
@@ -244,6 +289,7 @@ export const SquadCreateInputGoalMode = {
 } as const;
 
 export interface SquadCreateInput {
+  readerKey?: CircleReaderKey;
   /**
      * @minLength 2
      * @maxLength 32
@@ -259,6 +305,7 @@ export interface SquadCreateInput {
 }
 
 export interface SquadJoinInput {
+  readerKey?: CircleReaderKey;
   /**
      * @minLength 1
      * @maxLength 24
@@ -276,6 +323,7 @@ export const SquadCheckInInputStatus = {
 } as const;
 
 export interface SquadCheckInInput {
+  readerKey?: CircleReaderKey;
   memberId: number;
   status: SquadCheckInInputStatus;
   /**
@@ -291,6 +339,9 @@ export interface SquadCheckInInput {
 }
 
 export interface SquadCoverInput {
+  readerKey?: CircleReaderKey;
+  /** @minimum 1 */
+  covererId?: number;
   targetMemberId: number;
   /**
      * @minLength 1

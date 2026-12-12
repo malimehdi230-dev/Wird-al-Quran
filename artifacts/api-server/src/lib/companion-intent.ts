@@ -31,6 +31,8 @@ const QURAN_ANCHOR =
   /\b(?:quran|ayah|ayat|ayats|verse|verses|surah|ruku|para|allah|tafsir|(?:this|current) (?:passage|page)|here)\b/;
 const RECITATION_ANCHOR =
   /\b(?:this|current|selected) (?:surah|ayah|verse|passage|recitation)\b/;
+const DEFINITIONAL =
+  /^(?:what is(?: the)?|who is|meaning of|define|what does .+ mean)\b/i;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -201,6 +203,12 @@ export function companionIntent(
     experience === "salah" &&
     candidates.length > 0 &&
     !RECITATION_ANCHOR.test(plain);
+  if (DEFINITIONAL.test(plain) && candidates.length === 1 && !topic?.name) {
+    return {
+      kind: "topic-answer",
+      topic: candidates[0].topic,
+    } as const;
+  }
   return {
     kind: "search",
     terms,

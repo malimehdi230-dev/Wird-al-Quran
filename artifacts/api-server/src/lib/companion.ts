@@ -165,6 +165,9 @@ export async function answerCompanion(
     if ("clarify" in answer) return clarify(answer.clarify);
     return { kind: "answer", ...answer, citations: [] };
   }
+  if (intent.kind === "topic-answer") {
+    return { kind: "answer", text: intent.topic.summary, citations: [] };
+  }
   if (intent.kind === "verse") {
     const verse = await getVerse(intent.key, intent.explain);
     if (!verse)

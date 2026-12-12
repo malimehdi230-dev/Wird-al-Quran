@@ -32,6 +32,8 @@ const OVERVIEW =
   /\b(?:about|summary|overview|main (?:message|theme)|themes?|purpose|story|lessons?|learn from|teach(?:es)? us|tell(?:s)? us|explain|summari[sz]e)\b/;
 const NAME_END =
   /\b(?:is about|is|was|were|has|have|had|about|mean|means|say|says|tell|tells|teach|teaches|talk|talks|speak|speaks|reveal(?:ed)?|in the quran|in quran|in simple|please|comes)\b/;
+const MEANING_OF =
+  /\b(?:what(?:'s| is) the meaning of|meaning of|what does the name of)\s+(?:surah|sura|surat|chapter)\s+(.+)$/;
 
 export function wordsOnly(value: string) {
   return value
@@ -89,6 +91,15 @@ export function detectKnowledgeQuestion(
         ? Number(scope.focus.split(":")[0])
         : undefined;
   const corpus = QURAN.test(plain);
+
+  const meaningOf = plain.match(MEANING_OF)?.[1]?.trim();
+  if (meaningOf) {
+    return {
+      kind: "surah-fact",
+      fact: "name",
+      name: meaningOf,
+    };
+  }
 
   if (!named && !current) {
     if (

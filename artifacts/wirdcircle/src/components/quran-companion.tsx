@@ -26,32 +26,44 @@ interface Citation {
   translationName: string;
 }
 
+type Scope = Omit<CompanionPassage, "label">;
+type TafsirExcerpt = { text: string; source: string; verseKey: string };
+
 interface Reply {
   kind: "answer" | "redirect" | "clarify";
   text: string;
   source?: string;
   citations: Citation[];
-  tafsir?: { text: string; source: string; verseKey: string };
+  tafsir?: TafsirExcerpt;
+  commentary?: TafsirExcerpt[];
+  subject?: Scope;
 }
 
 interface Exchange {
   id: number;
   question: string;
   scope: CompanionPassage | null;
+  context: Scope | null;
   reply?: Reply;
   error?: string;
 }
 
 const MAX_QUESTION = 360;
 const STARTERS = {
-  focused: ["Explain this ayah", "Show me the translation of this ayah"],
-  passage: ["What is this passage about?", "What does it say about guidance?"],
+  focused: ["Show tafsir of this ayah", "Show me the translation of this ayah"],
+  passage: ["What is this passage about?", "Show tafsir of this passage"],
   all: [
     "What does the Quran say about patience?",
     "Explain 2:255",
     "How many Surahs are in the Quran?",
   ],
 };
+
+function sameScope(a: Scope | null, b: Scope | null) {
+  return (
+    a?.mode === b?.mode && a?.number === b?.number && a?.focus === b?.focus
+  );
+}
 
 function Sources({
   reply,
@@ -110,14 +122,45 @@ function Sources({
           ))}
         </div>
       </details>
-      {reply.tafsir && (
-        <details className="rounded-xl border border-border bg-card px-3">
-          <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-primary">
-            {reply.tafsir.source} · {reply.tafsir.verseKey}
+    </div>
+  );
+}
+
+function Commentary({ entries }: { entries: TafsirExcerpt[] }) {
+  if (!entries.length) return null;
+  return (
+    <div className="mt-3 space-y-2">
+      {entries.map((entry, index) => (
+        <details
+          key={entry.verseKey}
+          open={index === 0}
+          className="group rounded-xl border border-primary/15 bg-primary/5"
+        >
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-semibold text-primary [&::-webkit-details-marker]:hidden">
+            <BookOpenText className="size-4 shrink-0" aria-hidden="true" />
+            {entry.source} · {entry.verseKey}
+            <ArrowRight
+              className="ml-auto size-4 shrink-0 transition-transform group-open:rotate-90"
+              aria-hidden="true"
+            />
           </summary>
-          <p className="pb-3 text-sm leading-relaxed">{reply.tafsir.text}</p>
+          <p
+            dir="auto"
+            className="whitespace-pre-line break-words border-t border-primary/10 px-3 py-3 leading-relaxed"
+          >
+            {entry.text}
+          </p>
+          <a
+            href={`https://quran.com/${encodeURIComponent(entry.verseKey)}/tafsirs/en-tafisr-ibn-kathir`}
+            target="_blank"
+            rel="noreferrer"
+            className="ml-3 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+          >
+            Read full tafsir{" "}
+            <ArrowRight className="size-3.5" aria-hidden="true" />
+          </a>
         </details>
-      )}
+      ))}
     </div>
   );
 }
@@ -167,7 +210,15 @@ export function QuranCompanion({
     }
   }, [lastId]);
 
-  async function ask(question: string, questionScope: CompanionPassage | null) {
+  async function ask(
+    question: string,
+    questionScope: CompanionPassage | null,
+    context = [...exchanges]
+      .reverse()
+      .find(
+        (item) => sameScope(item.scope, questionScope) && item.reply?.subject,
+      )?.reply?.subject ?? null,
+  ) {
     const input = question.trim();
     if (
       request.current ||
@@ -181,7 +232,7 @@ export function QuranCompanion({
     const id = ++nextId.current;
     setExchanges((items) => [
       ...items.slice(-11),
-      { id, question: input, scope: questionScope },
+      { id, question: input, scope: questionScope, context },
     ]);
     setDraft("");
     setPending(true);
@@ -204,6 +255,7 @@ export function QuranCompanion({
         ]),
         body: JSON.stringify({
           question: input,
+          context: context ?? undefined,
           scope: questionScope && {
             mode: questionScope.mode,
             number: questionScope.number,
@@ -324,7 +376,7 @@ export function QuranCompanion({
                   : "Read with understanding"}
             </p>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              Ask for an ayah, a translation, or a theme to explore.
+              Ask about a Surah, read tafsir, or explore a Quranic theme.
             </p>
             <div className="mt-4 space-y-2">
               {STARTERS[starterKey].map((starter) => (
@@ -371,6 +423,15 @@ export function QuranCompanion({
                       {exchange.reply.source}
                     </p>
                   )}
+                  <Commentary
+                    entries={
+                      exchange.reply.commentary?.length
+                        ? exchange.reply.commentary
+                        : exchange.reply.tafsir
+                          ? [exchange.reply.tafsir]
+                          : []
+                    }
+                  />
                   <Sources reply={exchange.reply} onCitation={onCitation} />
                 </>
               ) : exchange.error ? (
@@ -379,7 +440,13 @@ export function QuranCompanion({
                   <button
                     type="button"
                     disabled={disabled}
-                    onClick={() => void ask(exchange.question, exchange.scope)}
+                    onClick={() =>
+                      void ask(
+                        exchange.question,
+                        exchange.scope,
+                        exchange.context,
+                      )
+                    }
                     className="mt-1 min-h-10 font-semibold text-primary hover:underline disabled:opacity-50"
                   >
                     Retry question

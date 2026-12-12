@@ -9,12 +9,12 @@ const ENV_URLS: Record<
   production: {
     auth: "https://oauth2.quran.foundation/oauth2/token",
     api: "https://apis.quran.foundation/content/api/v4",
-    search: "https://apis.quran.foundation/search/v1",
+    search: "https://apis.quran.foundation/search/api/v1",
   },
   prelive: {
     auth: "https://prelive-oauth2.quran.foundation/oauth2/token",
     api: "https://apis-prelive.quran.foundation/content/api/v4",
-    search: "https://apis-prelive.quran.foundation/search/v1",
+    search: "https://apis-prelive.quran.foundation/search/api/v1",
   },
 };
 
@@ -708,15 +708,18 @@ export interface QuranCompanionTafsir {
 export async function searchQuranVerses(query: string): Promise<string[]> {
   const { clientId } = getCredentials();
   const token = await fetchSearchAccessToken();
-  if (!token) return [];
+  if (!token) throw new QuranApiError("Quran Foundation Search is unavailable.");
   const url = new URL(`${ENV_URLS[token.env].search}/search`);
   url.searchParams.set("mode", "advanced");
   url.searchParams.set("query", query);
-  url.searchParams.set("size", "5");
+  url.searchParams.set("size", "10");
   url.searchParams.set("get_text", "0");
+  url.searchParams.set("highlight", "0");
+  url.searchParams.set("translation_ids", `${PRIMARY_TRANSLATION_ID},${FALLBACK_TRANSLATION_ID}`);
 
   const response = await fetch(url, {
     method: "GET",
+    redirect: "error",
     signal: AbortSignal.timeout(8_000),
     headers: {
       "x-auth-token": token.accessToken,
@@ -725,30 +728,59 @@ export async function searchQuranVerses(query: string): Promise<string[]> {
     },
   });
 
-  if (!response.ok) return [];
+  if (!response.ok) throw new QuranApiError(`Quran Foundation Search failed (${response.status}).`);
   const data = (await response.json()) as {
     result?: { verses?: { key?: string | number }[] };
   };
-  return (data.result?.verses ?? [])
+  return [...new Set((data.result?.verses ?? [])
     .map((verse) => verse.key)
-    .filter((key): key is string => typeof key === "string");
+    .filter((key): key is string => typeof key === "string" && /^\d{1,3}:[1-9]\d{0,2}$/.test(key)))].slice(0, 10);
+}
+
+const IBN_KATHIR = 169;
+const IBN_KATHIR_NAME = "Tafsir Ibn Kathir";
+
+function formatCommentary(raw: string | undefined, verseKey: string): QuranCompanionTafsir | undefined {
+  if (!raw) return undefined;
+  const text = raw
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+    .split(/<\/(?:p|h[1-6]|li|div)>|<br\s*\/?\s*>/gi)
+    .map((part) => cleanTranslationText(part)
+      .replace(/&(?:nbsp|#160);/g, " ")
+      .replace(/&(?:apos|#39);/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, "&")
+      .trim())
+    .filter(Boolean)
+    .join("\n\n");
+  if (!text) return undefined;
+  const limit = 1800;
+  const boundary = text.lastIndexOf(" ", limit);
+  return {
+    text: text.length > limit ? text.slice(0, boundary > limit / 2 ? boundary : limit) + "…" : text,
+    source: IBN_KATHIR_NAME,
+    verseKey,
+  };
+}
+
+export async function getQuranCompanionTafsir(verseKey: string) {
+  const { tafsir } = await qfFetch<{
+    tafsir?: { resource_id: number; text: string; verses?: Record<string, unknown> };
+  }>(`/tafsirs/${IBN_KATHIR}/by_ayah/${verseKey}`);
+  return tafsir?.resource_id === IBN_KATHIR && tafsir.verses && Object.hasOwn(tafsir.verses, verseKey)
+    ? formatCommentary(tafsir.text, verseKey)
+    : undefined;
 }
 
 export async function getQuranCompanionVerse(verseKey: string, includeTafsir = false) {
   const query = new URLSearchParams(companionVerseParams);
-  if (includeTafsir) query.set("tafsirs", "169");
+  if (includeTafsir) query.set("tafsirs", String(IBN_KATHIR));
   const { verse } = await qfFetch<{
     verse?: RawVerse & { tafsirs?: { resource_id?: number; name?: string; text?: string }[] };
   }>(`/verses/by_key/${verseKey}?${query}`);
   if (!verse) return null;
-  const raw = verse.tafsirs?.find((entry) => entry.resource_id === 169 || entry.name === "Tafsir Ibn Kathir")?.text;
-  const excerpt = raw ? cleanTranslationText(raw.replace(/<\/(?:p|h[1-6]|li|div)>/gi, " ")) : "";
-  const end = excerpt.lastIndexOf(" ", 750);
-  const tafsir: QuranCompanionTafsir | undefined = excerpt ? {
-    text: excerpt.length <= 750 ? excerpt : excerpt.slice(0, end > 0 ? end : 750) + "…",
-    source: "Tafsir Ibn Kathir",
-    verseKey: verse.verse_key,
-  } : undefined;
+  const raw = verse.tafsirs?.find((entry) => entry.resource_id === IBN_KATHIR || entry.name === IBN_KATHIR_NAME)?.text;
+  const tafsir = formatCommentary(raw, verse.verse_key);
   return { ...mapVerse(verse), tafsir };
 }
 

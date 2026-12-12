@@ -60,7 +60,9 @@ router.post(
       return;
     }
     try {
-      res.json(await answerCompanion(input.question, input.scope));
+      res.json(
+        await answerCompanion(input.question, input.scope, input.context),
+      );
     } catch (error) {
       req.log?.warn(
         { name: error instanceof Error ? error.name : "Unknown" },

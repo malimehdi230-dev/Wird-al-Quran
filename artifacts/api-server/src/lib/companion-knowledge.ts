@@ -17,8 +17,7 @@ type QuranFact =
   | "language"
   | "recipient"
   | "heart";
-type SurahFact =
-  "overview" | "ayah-count" | "name" | "revelation" | "number" | "tafseer";
+type SurahFact = "overview" | "ayah-count" | "name" | "revelation" | "number";
 export type KnowledgeQuestion =
   | { kind: "quran-fact"; fact: QuranFact }
   | { kind: "surah-fact"; fact: SurahFact; name?: string; chapterId?: number };
@@ -35,8 +34,6 @@ const NAME_END =
   /\b(?:is about|is|was|were|has|have|had|about|mean|means|say|says|tell|tells|teach|teaches|talk|talks|speak|speaks|reveal(?:ed)?|in the quran|in quran|in simple|please|comes|detail|details)\b/;
 const MEANING_OF =
   /\b(?:what(?:'s| is) the meaning of|meaning of|what does the name of)\s+(?:surah|sura|surat|chapter)\s+(.+)$/;
-const TAFSEER =
-  /\b(?:tafseer of|tafsir of|tafseer|tafsir)\s+(?:surah|sura|surat|chapter\s+)?(.+)$/i;
 const HEART_OF_QURAN = /\bheart of (?:the )?(?:quran|qur an|koran)\b/;
 
 export function wordsOnly(value: string) {
@@ -107,15 +104,6 @@ export function detectKnowledgeQuestion(
 
   if (HEART_OF_QURAN.test(plain)) {
     return { kind: "quran-fact", fact: "heart" };
-  }
-
-  const tafseerOf = plain.match(TAFSEER)?.[1]?.trim();
-  if (tafseerOf) {
-    return {
-      kind: "surah-fact",
-      fact: "tafseer",
-      name: tafseerOf,
-    };
   }
 
   if (!named && !current) {
@@ -324,7 +312,13 @@ export async function getNamedCompanionSurah(name: string) {
   return findChapter((await getChapters()).chapters, name);
 }
 
-type KnowledgeAnswer = { text: string; source?: string } | { clarify: string };
+export async function getCompanionChapter(id: number) {
+  return (await getChapters()).chapters.find((chapter) => chapter.id === id);
+}
+
+type KnowledgeAnswer =
+  | { text: string; source?: string; subject?: CompanionScope }
+  | { clarify: string };
 
 export async function answerKnowledge(
   question: KnowledgeQuestion,
@@ -395,34 +389,39 @@ export async function answerKnowledge(
         "Which Surah do you mean? Try its name or number, like Al-Fatihah or Surah 1.",
     };
   const name = "Surah " + chapter.nameSimple;
+  const subject = { mode: "surah", number: chapter.id } as const;
   switch (question.fact) {
     case "ayah-count":
-      return { text: `${name} has ${chapter.versesCount} ayat.` };
+      return { text: `${name} has ${chapter.versesCount} ayat.`, subject };
     case "number":
-      return { text: `${name} is chapter ${chapter.id} of the Quran.` };
+      return {
+        text: `${name} is chapter ${chapter.id} of the Quran.`,
+        subject,
+      };
     case "name":
-      return { text: `${name} means “${chapter.translatedName}.”` };
+      return { text: `${name} means “${chapter.translatedName}.”`, subject };
     case "revelation": {
       const place = chapter.revelationPlace.toLowerCase();
       return place === "makkah" || place === "madinah"
         ? {
             text: `${name} is classified as ${place === "makkah" ? "Makkan, from before the Hijrah" : "Madinan, from after the Hijrah"}.`,
+            subject,
           }
         : {
             clarify: `I couldn’t verify the revelation classification for ${name}.`,
           };
     }
-    case "overview":
-    case "tafseer": {
+    case "overview": {
       const known = SHORT_OVERVIEWS[chapter.id];
-      if (known) return { text: known };
+      if (known) return { text: known, subject };
       const overview = await getQuranCompanionSurahInfo(chapter.id).catch(
         () => null,
       );
       return overview
-        ? { text: overview.text, source: overview.source }
+        ? { text: overview.text, source: overview.source, subject }
         : {
             text: `${name} is chapter ${chapter.id}, with ${chapter.versesCount} ayat. Its name means “${chapter.translatedName}.” A chapter overview is unavailable right now.`,
+            subject,
           };
     }
   }

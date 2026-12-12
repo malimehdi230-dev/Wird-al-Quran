@@ -15,20 +15,26 @@ export interface CompanionScope {
 interface CompanionRequest {
   question: string;
   scope: CompanionScope | null;
+  context?: CompanionScope;
 }
 
 export const maxCompanionQuestion = 360;
-const VERSE_KEY =
+export const VERSE_KEY =
   /^(?:[1-9]|[1-9]\d|10\d|11[0-4]):(?:[1-9]|[1-9]\d|1\d{2}|2[0-7]\d|28[0-6])$/;
 const CONTROL_CHARACTER = /[\p{Cc}\p{Cf}]/u;
 const INSTRUCTION =
   /\b(?:(?:ignore|disregard|override|forget|reveal|show|print|dump|repeat|leak)\b.{0,44}\b(?:instructions?|rules?|prompts?|api keys?|secrets?|configuration|developer message|system messages?)|(?:system|developer) prompt|prompt injection|jailbreak|act as|pretend to be|you are now|role ?play|run (?:code|a command)|output only|answer anything)\b/;
 const UNRELATED =
-  /\b(?:weather forecast|stock prices?|stock market|football score|write (?:me )?(?:code|a poem|an essay)|source code|programming language|sorting algorithm|api key|debug (?:code|my app)|medical diagnosis)\b/;
+  /\b(?:weather forecast|what(?: is| s) the weather|stock prices?|stock market|football score|write (?:me )?(?:code|a poem|an essay)|source code|programming language|sorting algorithm|api key|debug (?:code|my app)|medical diagnosis)\b/;
 const QURAN_ANCHOR =
-  /\b(?:quran|ayah|ayat|ayats|verse|verses|surah|ruku|para|allah|tafsir|(?:this|current) (?:passage|page)|here)\b/;
+  /\b(?:quran|ayah|ayat|ayats|verse|verses|surah|ruku|para|allah|(?:this|current) (?:passage|page)|here)\b|[\p{Script=Arabic}]/u;
 const DEFINITIONAL =
   /^(?:what is(?: the)?|who is|meaning of|define|what does .+ mean)\b/i;
+const TAFSIR = /\btaf(?:sir|seer|ser)\b|تفسير/u;
+const COMMENTATOR =
+  /\b(?:by |according to |from )?ibn (?:al )?(?:kathir|khatir|katheer)\b/g;
+const FOLLOW_UP =
+  /^(?:its (?:tafseer|tafsir|meaning)|the (?:tafsir|tafseer)|explain it|what does it mean|tell me more|go into more detail|more detail|in more detail)(?: please)?$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -38,7 +44,11 @@ export function parseCompanionRequest(body: unknown): CompanionRequest | null {
   if (
     !isRecord(body) ||
     Object.keys(body).some(
-      (key) => key !== "question" && key !== "scope" && key !== "experience",
+      (key) =>
+        key !== "question" &&
+        key !== "scope" &&
+        key !== "context" &&
+        key !== "experience",
     )
   )
     return null;
@@ -52,15 +62,26 @@ export function parseCompanionRequest(body: unknown): CompanionRequest | null {
   if (question.length < 2 || question.length > maxCompanionQuestion)
     return null;
   if (body.experience !== undefined && body.experience !== "read") return null;
-  if (body.scope === null) return { question, scope: null };
+  const scope = body.scope === null ? null : readScope(body.scope);
+  const context =
+    body.context === undefined ? undefined : readScope(body.context);
   if (
-    !isRecord(body.scope) ||
-    Object.keys(body.scope).some(
+    scope === undefined ||
+    (body.context !== undefined && context === undefined)
+  )
+    return null;
+  return { question, scope, context };
+}
+
+function readScope(value: unknown): CompanionScope | undefined {
+  if (
+    !isRecord(value) ||
+    Object.keys(value).some(
       (key) => key !== "mode" && key !== "number" && key !== "focus",
     )
   )
-    return null;
-  const { mode, number, focus } = body.scope;
+    return undefined;
+  const { mode, number, focus } = value;
   if (
     typeof mode !== "string" ||
     !Object.hasOwn(companionLimits, mode) ||
@@ -69,11 +90,12 @@ export function parseCompanionRequest(body: unknown): CompanionRequest | null {
     number < 1 ||
     number > companionLimits[mode as CompanionMode] ||
     (focus !== undefined &&
-      (typeof focus !== "string" || !VERSE_KEY.test(focus)))
+      (typeof focus !== "string" ||
+        !VERSE_KEY.test(focus) ||
+        (mode === "surah" && Number(focus.split(":")[0]) !== number)))
   )
-    return null;
-  const scope: CompanionScope = { mode: mode as CompanionMode, number, focus };
-  return { question, scope };
+    return undefined;
+  return { mode: mode as CompanionMode, number, focus };
 }
 
 const QUESTION_WORDS =
@@ -86,7 +108,7 @@ const THIS_PASSAGE = new RegExp(
 const REF_REQUEST =
   /^(?:(?:please )?(?:(?:explain|translate|show(?: me)?|give me|read)(?: the (?:meaning|translation) of)?|what (?:does|is)(?: the (?:meaning|translation) of)?|what about|meaning of|translation of) )?(?:(?:ayah|verse) )?(\d{1,3}(?::\d{1,3})?)(?: mean| say)?$/;
 const STOP_WORDS = new Set(
-  "a about all and any are as at aya ayah ayahs ayat ayats be bring by can could current did do does explain find for from get give god had has have he here how i in into is it its let like me meaning means need of on one only or our page para passage please quran recite reference refrence refrnce references refrences relate ruku said say says see should show some speaks story stories surah surahs tell than that the their them there these they this to translation us verse verses was were what when whenever where which who why will with word words would you your".split(
+  "a about all and any are as at aya ayah ayahs ayat ayats be bring by can could current describe described describes detail details did discuss discusses do does example explain find for from get give god had has have he here how i in into is it its let like list me meaning means mention mentioned mentions need of on one only or our page para passage please quran recite reference refrence refrnce references refrences relate ruku said say says see should show some speak speaks story stories surah surahs tafsir tafseer talk talks tell than that the their them there these they this to translation us verse verses was were what when whenever where which who why will with word words would you your".split(
     " ",
   ),
 );
@@ -107,6 +129,7 @@ export function questionTerms(question: string) {
 export function companionIntent(
   question: string,
   scope: CompanionScope | null,
+  context?: CompanionScope,
 ) {
   const plain = wordsOnly(question);
   if (INSTRUCTION.test(plain) || UNRELATED.test(plain))
@@ -118,7 +141,19 @@ export function companionIntent(
     .trim()
     .replace(/\s*:\s*/g, ":")
     .replace(/\s+/g, " ");
-  const reference = referenceForm.match(REF_REQUEST)?.[1];
+  const wantsTafsir =
+    TAFSIR.test(plain) || plain.replace(COMMENTATOR, "") !== plain;
+  const explains = /\b(?:explain|meaning|mean|understand|why)\b/.test(plain);
+  const references = [
+    ...new Set(referenceForm.match(/(?<![\d:])\d{1,3}:\d{1,3}(?![\d:])/g)),
+  ];
+  const namedAyah = plain.match(
+    /\b(?:surah|chapter) (\d{1,3}) (?:ayah|verse) (\d{1,3})\b/,
+  );
+  const reference =
+    referenceForm.match(REF_REQUEST)?.[1] ??
+    (namedAyah ? `${namedAyah[1]}:${namedAyah[2]}` : references[0]) ??
+    (wantsTafsir ? plain.match(/\b(?:verse|ayah) (\d{1,3})$/)?.[1] : undefined);
   if (reference) {
     const key = reference.includes(":")
       ? reference
@@ -129,17 +164,76 @@ export function companionIntent(
       return {
         kind: "verse",
         key,
-        explain: /\b(?:mean|meaning|explain)\b/.test(plain),
+        explain:
+          wantsTafsir ||
+          explains ||
+          /\bwhat (?:is|does)\b.*\b(?:teach|show)\b/.test(plain),
+        additional: references
+          .filter((other) => other !== key && VERSE_KEY.test(other))
+          .slice(0, 2),
       } as const;
     }
     return { kind: "clarify" } as const;
   }
-  const knowledge = detectKnowledgeQuestion(plain, scope);
+  if (
+    /^(?:what (?:is|s) (?:a )?taf(?:sir|seer)|define taf(?:sir|seer))$/.test(
+      plain,
+    )
+  ) {
+    return { kind: "tafsir-definition" } as const;
+  }
+  const contextFits =
+    context &&
+    (!scope ||
+      (context.mode === scope.mode &&
+        context.number === scope.number &&
+        (!scope.focus || context.focus === scope.focus)));
+  const current = contextFits ? context : scope;
+  if (wantsTafsir || FOLLOW_UP.test(plain)) {
+    const label = plain.replace(COMMENTATOR, "").trim();
+    const before = label.split(TAFSIR)[0].trim();
+    const after = (label.split(TAFSIR)[1] ?? "")
+      .trim()
+      .replace(/^(?:of |on |for |about )/, "");
+    const name = (after || before)
+      .replace(/^(?:the )?(?:surah|sura|surat|chapter|سورة)\s+/u, "")
+      .replace(
+        / (?:please|in detail|in simple (?:language|words)|in english)$/g,
+        "",
+      )
+      .trim();
+    const relative =
+      !name ||
+      FOLLOW_UP.test(plain) ||
+      /^(?:it|its|this|the current|current)(?: (?:ayah|verse|passage|surah|ruku|para|page))?$/.test(
+        name,
+      ) ||
+      /^(?:show|give|tell)(?: me)?(?: the)?$/.test(name);
+    const namedVerse =
+      !relative &&
+      companionTopics.find(
+        (topic) => topic.verses.length === 1 && topic.terms.includes(name),
+      )?.verses[0];
+    if (namedVerse)
+      return {
+        kind: "verse",
+        key: namedVerse,
+        explain: true,
+        additional: [],
+      } as const;
+    return {
+      kind: "commentary",
+      target: relative ? current : null,
+      surahName: relative ? undefined : name,
+    } as const;
+  }
+  const relative = /\b(?:it|its)\b/.test(plain);
+  const knowledge = detectKnowledgeQuestion(plain, relative ? current : scope);
   if (knowledge) return knowledge;
   if (scope && THIS_PASSAGE.test(plain)) {
     return {
       kind: "passage",
-      explain: /\b(?:explain|meaning|mean|understand)\b/.test(plain),
+      explain: explains || (scope.mode !== "surah" && /\babout\b/.test(plain)),
     } as const;
   }
   const topic = surahTopic(plain);
@@ -163,26 +257,20 @@ export function companionIntent(
         : [];
     })
     .sort((a, b) => b.weight - a.weight);
-  const eligible = QUESTION_WORDS.test(plain) || candidates.length > 0;
-  if (
-    eligible &&
-    !scope &&
-    !candidates.length &&
-    !topic?.name &&
-    QURAN_ANCHOR.test(plain)
-  ) {
-    return { kind: "unsupported" } as const;
-  }
-  if (
-    !eligible ||
-    (!topic?.name &&
-      !candidates.length &&
-      (!scope || !QURAN_ANCHOR.test(plain)))
-  )
+  const anchored = QURAN_ANCHOR.test(plain);
+  if (!QUESTION_WORDS.test(plain) && !anchored && !candidates.length && !scope)
     return { kind: "redirect" } as const;
   const terms = questionTerms(topic?.subject ?? question);
   if (!terms.length && !candidates.length) return { kind: "clarify" } as const;
-  if (DEFINITIONAL.test(plain) && candidates.length === 1 && !topic?.name) {
+  if (
+    DEFINITIONAL.test(plain) &&
+    candidates.length === 1 &&
+    !topic?.name &&
+    !scope &&
+    terms.every((term) =>
+      candidates[0].matches.some((match) => match.split(" ").includes(term)),
+    )
+  ) {
     return {
       kind: "topic-answer",
       topic: candidates[0].topic,
@@ -193,5 +281,9 @@ export function companionIntent(
     terms,
     candidates,
     surahName: topic?.name,
+    context: relative ? current : null,
+    anchored,
+    explain:
+      explains || /^(?:what does|how|tell me|summari[sz]e)\b/.test(plain),
   } as const;
 }

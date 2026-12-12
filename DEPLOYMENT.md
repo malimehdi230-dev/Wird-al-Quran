@@ -49,7 +49,7 @@ On the website’s production domain, check `/api/healthz` and `/api/quran/chapt
 
 For an existing Neon database, run [`lib/db/companion.sql`](lib/db/companion.sql) in the Neon SQL Editor before deploying the new API. A fresh database initialized with `bootstrap.sql` already has the table. The companion uses this table for shared request limits across Vercel instances.
 
-The companion uses the API project’s existing Quran Foundation credentials. It works with verse references, Quran translations, available tafsir excerpts, and built-in topic summaries. Gemini is optional and only selects among matching topics. Its requests contain catalog labels and topic IDs.
+The companion uses the API project’s Quran Foundation credentials. Enable the production `search` scope in the Quran Foundation Developer Console for questions across the Quran. Tafsir requests use Ibn Kathir’s commentary from the Content API. Gemini is optional and ranks verified source excerpts using search terms. The app renders source text directly and validates every reference against the verses it fetched.
 
 | Optional API project variable | Value |
 | --- | --- |

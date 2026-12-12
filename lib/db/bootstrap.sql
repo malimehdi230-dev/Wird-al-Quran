@@ -22,6 +22,7 @@ CREATE TABLE "squad_members" (
 	"check_in_day" text,
 	"units_read_today" integer DEFAULT 0 NOT NULL,
 	"reader_key_hash" text,
+	"departure" text,
 	"is_host" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );

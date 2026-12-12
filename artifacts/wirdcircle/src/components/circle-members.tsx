@@ -139,7 +139,7 @@ export function CircleMembers({
                                   ? completedById === member.id
                                     ? "Complete"
                                     : "Covered by " +
-                                      (names.get(completedById) ?? "a member")
+                                      (names.get(completedById) ?? "a former member")
                                   : versesRead && verseCount
                                     ? `${versesRead} / ${verseCount} ayat read`
                                     : "Not started"}

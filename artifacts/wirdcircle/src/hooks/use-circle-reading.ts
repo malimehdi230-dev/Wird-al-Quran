@@ -89,8 +89,8 @@ export function useCircleReading({
   myName: string;
   demo: boolean;
   demoMemberName: string;
-  demoSquad: SquadDetail;
-  setDemoSquad: Dispatch<SetStateAction<SquadDetail>>;
+  demoSquad: SquadDetail | null;
+  setDemoSquad: Dispatch<SetStateAction<SquadDetail | null>>;
 }) {
   const queryClient = useQueryClient();
   const [savedReading, setSavedReading] = useState(loadReading);
@@ -108,7 +108,9 @@ export function useCircleReading({
   );
   const memberId = demo ? member?.id : (circleMemberId ?? member?.id);
   const key = demo
-    ? demoSquad.code + ":" + demoSquad.name + ":" + (memberId ?? participant)
+    ? demoSquad && memberId
+      ? demoSquad.code + ":" + demoSquad.name + ":" + memberId
+      : ""
     : isJoined && memberId && circle?.goalMode !== "legacy"
       ? squadCode + ":" + memberId
       : "";
@@ -153,6 +155,11 @@ export function useCircleReading({
     if (!payload) return;
     if (demo) {
       setDemoSquad((current) => {
+        if (
+          !current ||
+          !current.members.some(({ id }) => id === payload.memberId)
+        )
+          return current;
         if (payload.portions) {
           const portions = (current.portions ?? []).map((portion) => {
             const report = payload.portions?.find(
@@ -161,7 +168,12 @@ export function useCircleReading({
             const verseCount = juzs?.juzs.find(
               ({ juzNumber }) => juzNumber === portion.juzNumber,
             )?.versesCount;
-            if (!report || !verseCount || portion.completedById !== null)
+            if (
+              !report ||
+              !verseCount ||
+              portion.memberId !== payload.memberId ||
+              portion.completedById !== null
+            )
               return portion;
             return {
               ...portion,

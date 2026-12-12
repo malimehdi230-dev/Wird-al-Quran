@@ -494,6 +494,35 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /squads/{code}/management:
+    post:
+      operationId: manageCircle
+      tags: [squads]
+      summary: Leave a Circle or perform a host action
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CircleManagementInput"
+      responses:
+        "200":
+          description: The collection of members or Circle was updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CircleManagementResult"
+        "403":
+          description: The action is unavailable to the current member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /squads/{code}/progress:
     post:
       operationId: syncCircleProgress
@@ -870,6 +899,26 @@ components:
                 type: integer
                 minimum: 1
                 maximum: 6236
+    CircleManagementInput:
+      type: object
+      required: [memberId, readerKey, action]
+      properties:
+        memberId:
+          type: integer
+          minimum: 1
+        readerKey:
+          $ref: "#/components/schemas/CircleReaderKey"
+        action:
+          type: string
+          enum: [leave, remove, delete]
+        targetMemberId:
+          type: integer
+          minimum: 1
+    CircleManagementResult:
+      type: object
+      properties:
+        circle:
+          $ref: "#/components/schemas/SquadDetail"
     CirclePortionInput:
       type: object
       required: [juzNumber, memberId, action]
@@ -907,6 +956,8 @@ components:
         rukusReadToday:
           type: integer
         isHost:
+          type: boolean
+        deviceLinked:
           type: boolean
       required:
         - id

@@ -19,4 +19,5 @@ export interface SquadMember {
   unitsReadToday?: number;
   rukusReadToday: number;
   isHost: boolean;
+  deviceLinked?: boolean;
 }

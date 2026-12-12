@@ -40,6 +40,7 @@ export const squadMembersTable = pgTable("squad_members", {
   checkInDay: text("check_in_day"),
   unitsReadToday: integer("units_read_today").notNull().default(0),
   readerKeyHash: text("reader_key_hash"),
+  departure: text("departure").$type<"left" | "removed">(),
   isHost: boolean("is_host").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()

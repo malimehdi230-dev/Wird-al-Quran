@@ -69,4 +69,6 @@ In **Read**, open **Ask about this passage**, switch to **Across the Quran**, an
 
 Run [`lib/db/circle-progress.sql`](lib/db/circle-progress.sql) in the Neon SQL Editor for an existing database before deploying the new API. Fresh databases initialized with `bootstrap.sql` already include the columns. Deploy the API and website from the same revision.
 
+Run [`lib/db/circle-management.sql`](lib/db/circle-management.sql) on existing databases before deploying Circle management. The column keeps completed Para assignments attributed when someone leaves. Fresh databases already include it.
+
 Create a Khatam Circle, join it from a second browser session, and claim a Para. Mark some ayat as read from the first session. In the second session, open **Member progress** and wait for it to refresh or use **Refresh member progress**. Repeat with a Shared Daily Goal to check the daily reading count.

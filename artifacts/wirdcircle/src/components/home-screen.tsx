@@ -85,6 +85,7 @@ export function HomeScreen() {
           <button
             type="button"
             onClick={() => setGoalSheetOpen(true)}
+            data-tour-target="home-goal"
             aria-label={
               profileName ? "Edit your name and goal" : "Add your name"
             }
@@ -206,6 +207,7 @@ export function HomeScreen() {
         <button
           type="button"
           onClick={() => setMilestonesVaultOpen(true)}
+          data-tour-target="home-milestones"
           className="group flex min-h-9 w-full items-center gap-2 text-left"
         >
           <Sparkles className="size-4 text-primary" />

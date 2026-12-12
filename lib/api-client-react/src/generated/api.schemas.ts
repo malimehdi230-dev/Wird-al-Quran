@@ -206,26 +206,32 @@ export interface CircleProgressInput {
   portions?: CircleProgressInputPortionsItem[];
 }
 
-export type CirclePortionInputAction = typeof CirclePortionInputAction[keyof typeof CirclePortionInputAction];
+export type CircleManagementInputAction = typeof CircleManagementInputAction[keyof typeof CircleManagementInputAction];
 
 
-export const CirclePortionInputAction = {
-  claim: 'claim',
-  complete: 'complete',
-  cover: 'cover',
+export const CircleManagementInputAction = {
+  leave: 'leave',
+  remove: 'remove',
+  delete: 'delete',
 } as const;
 
-export interface CirclePortionInput {
-  readerKey?: CircleReaderKey;
-  /**
-     * @minimum 1
-     * @maximum 30
-     */
-  juzNumber: number;
+export interface CircleManagementInput {
   /** @minimum 1 */
   memberId: number;
-  action: CirclePortionInputAction;
+  readerKey: CircleReaderKey;
+  action: CircleManagementInputAction;
+  /** @minimum 1 */
+  targetMemberId?: number;
 }
+
+export type SquadDetailGoalMode = typeof SquadDetailGoalMode[keyof typeof SquadDetailGoalMode];
+
+
+export const SquadDetailGoalMode = {
+  legacy: 'legacy',
+  khatam: 'khatam',
+  shared: 'shared',
+} as const;
 
 export type SquadMemberStatus = typeof SquadMemberStatus[keyof typeof SquadMemberStatus];
 
@@ -249,16 +255,8 @@ export interface SquadMember {
   unitsReadToday?: number;
   rukusReadToday: number;
   isHost: boolean;
+  deviceLinked?: boolean;
 }
-
-export type SquadDetailGoalMode = typeof SquadDetailGoalMode[keyof typeof SquadDetailGoalMode];
-
-
-export const SquadDetailGoalMode = {
-  legacy: 'legacy',
-  khatam: 'khatam',
-  shared: 'shared',
-} as const;
 
 export interface SquadDetail {
   id: number;
@@ -278,6 +276,31 @@ export interface SquadDetail {
   /** Member ID returned when creating or joining a Circle */
   viewerMemberId?: number;
   members: SquadMember[];
+}
+
+export interface CircleManagementResult {
+  circle?: SquadDetail;
+}
+
+export type CirclePortionInputAction = typeof CirclePortionInputAction[keyof typeof CirclePortionInputAction];
+
+
+export const CirclePortionInputAction = {
+  claim: 'claim',
+  complete: 'complete',
+  cover: 'cover',
+} as const;
+
+export interface CirclePortionInput {
+  readerKey?: CircleReaderKey;
+  /**
+     * @minimum 1
+     * @maximum 30
+     */
+  juzNumber: number;
+  /** @minimum 1 */
+  memberId: number;
+  action: CirclePortionInputAction;
 }
 
 export type SquadCreateInputGoalMode = typeof SquadCreateInputGoalMode[keyof typeof SquadCreateInputGoalMode];

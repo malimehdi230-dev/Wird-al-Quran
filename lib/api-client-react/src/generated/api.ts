@@ -25,6 +25,8 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  CircleManagementInput,
+  CircleManagementResult,
   CirclePortionInput,
   CircleProgressInput,
   ErrorResponse,
@@ -1605,6 +1607,79 @@ export const useUpdateCirclePortion = <TError = ErrorType<ErrorResponse>,
         TContext
       > => {
       return useMutation(getUpdateCirclePortionMutationOptions(options), queryClient);
+    }
+
+export const getManageCircleUrl = (code: string,) => {
+
+
+
+
+  return `/api/squads/${code}/management`
+}
+
+/**
+ * @summary Leave a Circle or perform a host action
+ */
+export const manageCircle = async (code: string,
+    circleManagementInput: CircleManagementInput, options?: Parameters<typeof customFetch>[1]): Promise<CircleManagementResult> => {
+
+  return customFetch<CircleManagementResult>(getManageCircleUrl(code),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(circleManagementInput)
+  }
+);}
+
+
+
+
+
+export const getManageCircleMutationKey = () => ['manageCircle'] as const;
+
+export const getManageCircleMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof manageCircle>>, TError,ManageCircleMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof manageCircle>>, TError,ManageCircleMutationVariables, TContext> => {
+
+const mutationKey = getManageCircleMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof manageCircle>>, ManageCircleMutationVariables> = (props) => {
+          const {code,data} = props ?? {};
+
+          return  manageCircle(code,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ManageCircleMutationResult = NonNullable<Awaited<ReturnType<typeof manageCircle>>>
+    export type ManageCircleMutationBody = BodyType<CircleManagementInput>
+    export type ManageCircleMutationError = ErrorType<ErrorResponse>
+    export type ManageCircleMutationVariables = {code: string;data: BodyType<CircleManagementInput>}
+
+    /** @summary Leave a Circle or perform a host action */
+export const useManageCircle = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof manageCircle>>, TError,ManageCircleMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof manageCircle>>,
+        TError,
+        ManageCircleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getManageCircleMutationOptions(options), queryClient);
     }
 
 export const getSyncCircleProgressUrl = (code: string,) => {

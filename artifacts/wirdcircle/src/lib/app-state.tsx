@@ -180,6 +180,8 @@ interface AppState {
   demo: boolean;
   toggleDemo: () => void;
   startJudgeDemo: () => void;
+  judgeTourOpen: boolean;
+  closeJudgeTour: () => void;
   activeTab: NavTab;
   setActiveTab: (tab: NavTab) => void;
   goal: WirdGoal;
@@ -212,8 +214,8 @@ interface AppState {
   hijriShortDate: string;
   activeWirdLog: Record<string, WirdLogStatus>;
   // Shared Squad state
-  demoSquad: SquadDetail;
-  setDemoSquad: Dispatch<SetStateAction<SquadDetail>>;
+  demoSquad: SquadDetail | null;
+  setDemoSquad: Dispatch<SetStateAction<SquadDetail | null>>;
   demoMemberName: string;
   setDemoMemberName: (name: string) => void;
   squadCode: string;
@@ -253,6 +255,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   );
   const [demo, setDemo] = useState<boolean>(() =>
     typeof window !== "undefined" && localStorage.getItem("wc-demo") === "1",
+  );
+  const [judgeTourOpen, setJudgeTourOpen] = useState(
+    () => demo && localStorage.getItem("wc-judge-tour-seen") !== "1",
   );
   const [activeTab, setTab] = useState<NavTab>(tabFromUrl);
   const setActiveTab = useCallback((tab: NavTab) => {
@@ -384,7 +389,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   >(() => loadSavedWirdLog(moonOffset));
 
   const [demoWirdLog, setDemoWirdLog] = useState<Record<string, WirdLogStatus>>({});
-  const [demoSquad, setDemoSquad] = useState<SquadDetail>(INITIAL_DEMO_SQUAD);
+  const [demoSquad, setDemoSquad] = useState<SquadDetail | null>(INITIAL_DEMO_SQUAD);
   const [demoMemberName, setDemoMemberName] = useState("Ali");
   const [squadCode, setSquadCode] = useState<string>(() => {
     if (typeof window === "undefined") return "";
@@ -513,7 +518,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setDemoReading({});
     setDemoWirdLog({});
     setDemoPaused(false);
+    setGoalSheetOpen(false);
+    setJudgeTourOpen(true);
     setDemo(true);
+  }
+
+  function closeJudgeTour() {
+    setJudgeTourOpen(false);
+    try { localStorage.setItem("wc-judge-tour-seen", "1"); } catch {}
   }
 
   useEffect(() => {
@@ -550,10 +562,15 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         toggleTheme: () => setTheme((t) => (t === "dark" ? "light" : "dark")),
         demo,
         toggleDemo: () => {
-          if (demo) setDemo(false);
+          if (demo) {
+            closeJudgeTour();
+            setDemo(false);
+          }
           else startJudgeDemo();
         },
         startJudgeDemo,
+        judgeTourOpen,
+        closeJudgeTour,
         activeTab,
         setActiveTab,
         goal,

@@ -504,6 +504,7 @@ export function ReadScreen() {
             type="button"
             aria-haspopup="dialog"
             onClick={() => setNavigatorOpen(true)}
+            data-tour-target="reader-browse"
             className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-border bg-background px-3 text-left text-primary hover:border-primary/45 focus-visible:outline-2 focus-visible:outline-ring"
           >
             <Search className="size-4 shrink-0" aria-hidden="true" />
@@ -537,6 +538,7 @@ export function ReadScreen() {
           type="button"
           aria-haspopup="dialog"
           onClick={() => askAbout()}
+          data-tour-target="reader-companion"
           className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 text-left text-sm font-semibold text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-ring"
         >
           <span className="inline-flex items-center gap-2">

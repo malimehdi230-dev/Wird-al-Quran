@@ -415,7 +415,8 @@ export const CreateSquadResponse = zod.object({
   "completedTodayAt": zod.string().nullable(),
   "unitsReadToday": zod.int().optional(),
   "rukusReadToday": zod.int(),
-  "isHost": zod.boolean()
+  "isHost": zod.boolean(),
+  "deviceLinked": zod.boolean().optional()
 }))
 })
 
@@ -479,7 +480,8 @@ export const GetSquadResponse = zod.object({
   "completedTodayAt": zod.string().nullable(),
   "unitsReadToday": zod.int().optional(),
   "rukusReadToday": zod.int(),
-  "isHost": zod.boolean()
+  "isHost": zod.boolean(),
+  "deviceLinked": zod.boolean().optional()
 }))
 })
 
@@ -554,7 +556,8 @@ export const JoinSquadResponse = zod.object({
   "completedTodayAt": zod.string().nullable(),
   "unitsReadToday": zod.int().optional(),
   "rukusReadToday": zod.int(),
-  "isHost": zod.boolean()
+  "isHost": zod.boolean(),
+  "deviceLinked": zod.boolean().optional()
 }))
 })
 
@@ -635,7 +638,8 @@ export const CheckInSquadMemberResponse = zod.object({
   "completedTodayAt": zod.string().nullable(),
   "unitsReadToday": zod.int().optional(),
   "rukusReadToday": zod.int(),
-  "isHost": zod.boolean()
+  "isHost": zod.boolean(),
+  "deviceLinked": zod.boolean().optional()
 }))
 })
 
@@ -714,7 +718,8 @@ export const CoverFriendRukuResponse = zod.object({
   "completedTodayAt": zod.string().nullable(),
   "unitsReadToday": zod.int().optional(),
   "rukusReadToday": zod.int(),
-  "isHost": zod.boolean()
+  "isHost": zod.boolean(),
+  "deviceLinked": zod.boolean().optional()
 }))
 })
 
@@ -786,8 +791,83 @@ export const UpdateCirclePortionResponse = zod.object({
   "completedTodayAt": zod.string().nullable(),
   "unitsReadToday": zod.int().optional(),
   "rukusReadToday": zod.int(),
-  "isHost": zod.boolean()
+  "isHost": zod.boolean(),
+  "deviceLinked": zod.boolean().optional()
 }))
+})
+
+
+/**
+ * @summary Leave a Circle or perform a host action
+ */
+export const ManageCircleParams = zod.object({
+  "code": zod.coerce.string()
+})
+
+export const manageCircleBodyMemberIdMin = 1;
+
+export const manageCircleBodyReaderKeyRegExp = new RegExp('^[a-f0-9]{64}$');
+export const manageCircleBodyTargetMemberIdMin = 1;
+
+
+
+export const ManageCircleBody = zod.object({
+  "memberId": zod.int().min(manageCircleBodyMemberIdMin),
+  "readerKey": zod.string().regex(manageCircleBodyReaderKeyRegExp),
+  "action": zod.enum(['leave', 'remove', 'delete']),
+  "targetMemberId": zod.int().min(manageCircleBodyTargetMemberIdMin).optional()
+})
+
+export const manageCircleResponseCircleGoalTargetMin = 1;
+export const manageCircleResponseCircleGoalTargetMax = 200;
+
+export const manageCircleResponseCircleGoalPresetIdMax = 24;
+
+export const manageCircleResponseCirclePortionsItemVersesReadMin = 0;
+
+export const manageCircleResponseCirclePortionsItemVerseCountMin = 1;
+
+
+
+export const ManageCircleResponse = zod.object({
+  "circle": zod.object({
+  "id": zod.int(),
+  "code": zod.string(),
+  "name": zod.string(),
+  "streakDays": zod.int(),
+  "completedRukus": zod.int(),
+  "totalRukus": zod.int(),
+  "khatamPercent": zod.number(),
+  "goalMode": zod.enum(['legacy', 'khatam', 'shared']).optional(),
+  "goal": zod.object({
+  "unit": zod.enum(['ruku', 'page', 'para', 'surah', 'ayah']),
+  "target": zod.int().min(manageCircleResponseCircleGoalTargetMin).max(manageCircleResponseCircleGoalTargetMax),
+  "presetId": zod.string().max(manageCircleResponseCircleGoalPresetIdMax).optional()
+}).optional(),
+  "portions": zod.array(zod.object({
+  "juzNumber": zod.int(),
+  "memberId": zod.int(),
+  "completedById": zod.int().nullable(),
+  "versesRead": zod.int().min(manageCircleResponseCirclePortionsItemVersesReadMin).optional(),
+  "verseCount": zod.int().min(manageCircleResponseCirclePortionsItemVerseCountMin).nullish()
+})).optional(),
+  "completedUnits": zod.int().optional(),
+  "targetUnits": zod.int().optional(),
+  "progressDay": zod.string().optional().describe('UTC calendar day for shared daily progress'),
+  "viewerMemberId": zod.int().optional().describe('Member ID returned when creating or joining a Circle'),
+  "members": zod.array(zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "initials": zod.string(),
+  "status": zod.enum(['done', 'pending', 'paused', 'covered']),
+  "coveredBy": zod.string().nullable(),
+  "completedTodayAt": zod.string().nullable(),
+  "unitsReadToday": zod.int().optional(),
+  "rukusReadToday": zod.int(),
+  "isHost": zod.boolean(),
+  "deviceLinked": zod.boolean().optional()
+}))
+}).optional()
 })
 
 
@@ -871,7 +951,8 @@ export const SyncCircleProgressResponse = zod.object({
   "completedTodayAt": zod.string().nullable(),
   "unitsReadToday": zod.int().optional(),
   "rukusReadToday": zod.int(),
-  "isHost": zod.boolean()
+  "isHost": zod.boolean(),
+  "deviceLinked": zod.boolean().optional()
 }))
 })
 

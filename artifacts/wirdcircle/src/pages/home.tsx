@@ -13,6 +13,7 @@ import { HomeScreen } from "@/components/home-screen";
 import { GoalSheet } from "@/components/goal-sheet";
 import { HijriCalendarSheet } from "@/components/hijri-calendar-sheet";
 import { MilestoneCenter } from "@/components/milestone-center";
+import { JudgeTour } from "@/components/judge-tour";
 import { cn } from "@/lib/utils";
 
 const ReadScreen = lazy(() =>
@@ -298,6 +299,7 @@ export default function Home() {
       <GoalSheet />
       <HijriCalendarSheet />
       <MilestoneCenter />
+      <JudgeTour />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import {
   circlePortionsTable,
@@ -16,6 +16,7 @@ import {
   CoverFriendRukuBody,
   UpdateCirclePortionBody,
   SyncCircleProgressBody,
+  ManageCircleBody,
 } from "@workspace/api-zod";
 import { getQuranJuzs } from "../lib/quranFoundation";
 
@@ -83,7 +84,12 @@ const circleMembers = (connection: Transaction | typeof db, id: number) =>
   connection
     .select()
     .from(squadMembersTable)
-    .where(eq(squadMembersTable.squadId, id))
+    .where(
+      and(
+        eq(squadMembersTable.squadId, id),
+        isNull(squadMembersTable.departure),
+      ),
+    )
     .orderBy(asc(squadMembersTable.id));
 
 function readerKeyHash(readerKey: string) {
@@ -154,6 +160,7 @@ async function detail(circle: SquadRow, viewerMemberId?: number) {
       rukusReadToday: current ? member.rukusReadToday : 0,
       unitsReadToday: current ? member.unitsReadToday : 0,
       isHost: member.isHost,
+      deviceLinked: member.readerKeyHash !== null,
     };
   });
   const completedUnits = {
@@ -291,6 +298,24 @@ router.post("/squads/:code/join", async (req, res) => {
       const sameDevice =
         key && members.find((member) => member.readerKeyHash === key);
       if (sameDevice) return { circle: group, memberId: sameDevice.id };
+      if (key) {
+        const [removed] = await tx
+          .select({ id: squadMembersTable.id })
+          .from(squadMembersTable)
+          .where(
+            and(
+              eq(squadMembersTable.squadId, group.id),
+              eq(squadMembersTable.readerKeyHash, key),
+              eq(squadMembersTable.departure, "removed"),
+            ),
+          )
+          .limit(1);
+        if (removed)
+          throw new CircleRequestError(
+            403,
+            "The host removed this membership.",
+          );
+      }
       const sameName = members.filter(
         (member) => member.name.toLowerCase() === name.toLowerCase(),
       );
@@ -298,11 +323,7 @@ router.post("/squads/:code/join", async (req, res) => {
         (member) => member.readerKeyHash === null,
       );
       if (legacyMember) {
-        if (key)
-          await tx
-            .update(squadMembersTable)
-            .set({ readerKeyHash: key })
-            .where(eq(squadMembersTable.id, legacyMember.id));
+        // An invite code and a public display name cannot prove ownership of an old membership.
         return { circle: group, memberId: legacyMember.id };
       }
       if (!key && sameName.length)
@@ -372,6 +393,7 @@ router.post("/squads/:code/checkin", async (req, res) => {
           and(
             eq(squadMembersTable.squadId, circle.id),
             eq(squadMembersTable.id, memberId),
+            isNull(squadMembersTable.departure),
           ),
         );
       if (!member) throw new CircleRequestError(404, "Member not found.");
@@ -574,6 +596,104 @@ router.post("/squads/:code/portions", async (req, res) => {
   }
 });
 
+router.post("/squads/:code/management", async (req, res) => {
+  const parsed = ManageCircleBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Choose a valid Circle action." });
+    return;
+  }
+
+  try {
+    const code = codeFor(req.params.code);
+    const { memberId, readerKey, targetMemberId, action } = parsed.data;
+    if (
+      action === "remove" &&
+      (!targetMemberId || targetMemberId === memberId)
+    ) {
+      throw new CircleRequestError(400, "Choose another member to remove.");
+    }
+
+    const updated = await db.transaction(async (tx) => {
+      const circle = await findCircle(tx, code, true);
+      const [actor] = await tx
+        .select()
+        .from(squadMembersTable)
+        .where(
+          and(
+            eq(squadMembersTable.squadId, circle.id),
+            eq(squadMembersTable.id, memberId),
+          ),
+        );
+      if (!actor?.readerKeyHash) {
+        throw new CircleRequestError(
+          403,
+          "This action requires a membership linked to your device.",
+        );
+      }
+      verifyCircleReader(actor, readerKey);
+      if (action === "leave" && actor.departure === "left") return null;
+      if (actor.departure || (action !== "leave" && !actor.isHost)) {
+        throw new CircleRequestError(
+          403,
+          "Only the Circle host can manage other members or delete the Circle.",
+        );
+      }
+
+      if (action === "delete") {
+        await tx.delete(squadsTable).where(eq(squadsTable.id, circle.id));
+        return null;
+      }
+
+      const leavingId =
+        targetMemberId && action === "remove" ? targetMemberId : memberId;
+      const members = await circleMembers(tx, circle.id);
+      const leaving = members.find(({ id }) => id === leavingId);
+      if (!leaving)
+        throw new CircleRequestError(
+          404,
+          "This member is no longer in the Circle.",
+        );
+
+      if (leaving.isHost) {
+        const nextHost = members.find(
+          ({ id, readerKeyHash }) => id !== memberId && !!readerKeyHash,
+        );
+        if (!nextHost) {
+          throw new CircleRequestError(
+            409,
+            "A device-linked member is needed to take over as host. You can delete the Circle here.",
+          );
+        }
+        await tx
+          .update(squadMembersTable)
+          .set({ isHost: true })
+          .where(eq(squadMembersTable.id, nextHost.id));
+      }
+      await tx
+        .delete(circlePortionsTable)
+        .where(
+          and(
+            eq(circlePortionsTable.squadId, circle.id),
+            eq(circlePortionsTable.memberId, leavingId),
+            isNull(circlePortionsTable.completedById),
+          ),
+        );
+      await tx
+        .update(squadMembersTable)
+        .set({
+          departure: action === "leave" ? "left" : "removed",
+          isHost: false,
+        })
+        .where(eq(squadMembersTable.id, leavingId));
+      return action === "remove" ? circle : null;
+    });
+    res.setHeader("Cache-Control", "no-store");
+    res.json(updated ? { circle: await detail(updated) } : {});
+  } catch (error) {
+    respondToError(error, res);
+  }
+});
+
 router.post("/squads/:code/progress", async (req, res) => {
   const parsed = SyncCircleProgressBody.safeParse(req.body);
   if (!parsed.success) {
@@ -621,6 +741,7 @@ router.post("/squads/:code/progress", async (req, res) => {
           and(
             eq(squadMembersTable.id, memberId),
             eq(squadMembersTable.squadId, group.id),
+            isNull(squadMembersTable.departure),
           ),
         );
       if (!member) throw new CircleRequestError(404, "Member not found.");

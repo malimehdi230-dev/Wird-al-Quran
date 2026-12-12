@@ -6,6 +6,9 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './circleManagementInput';
+export * from './circleManagementInputAction';
+export * from './circleManagementResult';
 export * from './circlePortion';
 export * from './circlePortionInput';
 export * from './circlePortionInputAction';

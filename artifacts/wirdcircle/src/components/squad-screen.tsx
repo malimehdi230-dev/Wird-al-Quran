@@ -5,6 +5,7 @@ import {
   Check,
   ChevronRight,
   Link2,
+  Settings2,
   Share2,
   Users,
 } from "lucide-react";
@@ -16,11 +17,16 @@ import {
   useCreateSquad,
   useGetSquad,
   useJoinSquad,
+  useManageCircle,
   useUpdateCirclePortion,
   type CirclePortionInput,
   type SquadDetail,
 } from "@workspace/api-client-react";
 import { AppSheet } from "@/components/app-sheet";
+import {
+  CircleManagement,
+  type CircleAction,
+} from "@/components/circle-management";
 import { CircleMembers } from "@/components/circle-members";
 import { GoalPicker } from "@/components/goal-picker";
 import {
@@ -48,10 +54,19 @@ const appendMember = (
   members: SquadDetail["members"],
   name: string,
   host = false,
+  portions: SquadDetail["portions"] = [],
 ) => [
   ...members,
   {
-    id: Math.max(0, ...members.map(({ id }) => id)) + 1,
+    id:
+      Math.max(
+        0,
+        ...members.map(({ id }) => id),
+        ...(portions ?? []).flatMap(({ memberId, completedById }) => [
+          memberId,
+          completedById ?? 0,
+        ]),
+      ) + 1,
     name,
     initials: name.slice(0, 2).toUpperCase(),
     status: "pending" as const,
@@ -98,6 +113,7 @@ export function SquadScreen() {
   const portion = useUpdateCirclePortion();
   const checkIn = useCheckInSquadMember();
   const cover = useCoverFriendRuku();
+  const manage = useManageCircle();
   const [form, setForm] = useState<"create" | "join" | null>(null);
   const [circleName, setCircleName] = useState("");
   const [displayName, setDisplayName] = useState(myName);
@@ -106,9 +122,11 @@ export function SquadScreen() {
   const [sharedGoal, setSharedGoal] = useState<WirdGoal>(goal);
   const [selectedPara, setSelectedPara] = useState("");
   const [shareOpen, setShareOpen] = useState(false);
+  const [managementOpen, setManagementOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const circle = demo ? demoSquad : live.data;
+  const deleted = !demo && live.error?.status === 404;
+  const circle = demo ? demoSquad : deleted ? undefined : live.data;
   const me =
     demo || memberCircleCode === squadCode
       ? circle?.members.find(({ id, name }) =>
@@ -123,6 +141,17 @@ export function SquadScreen() {
   const readToday = readingLog[todayKey]?.[effectiveGoal.unit]?.length ?? 0;
   const khatam = circle?.goalMode === "khatam";
   const claimed = circle?.portions ?? [];
+  const nextPara =
+    me &&
+    claimed
+      .filter(
+        (value) => value.memberId === me.id && value.completedById === null,
+      )
+      .sort(
+        (a, b) =>
+          (b.versesRead ?? 0) - (a.versesRead ?? 0) ||
+          a.juzNumber - b.juzNumber,
+      )[0];
   const unclaimed = Array.from({ length: 30 }, (_, index) => index + 1).filter(
     (number) => !claimed.some(({ juzNumber }) => juzNumber === number),
   );
@@ -137,7 +166,7 @@ export function SquadScreen() {
     queryClient.setQueryData(getGetSquadQueryKey(updated.code), updated);
   };
   const openForm = (type: "create" | "join") => {
-    setJoinCode(squadCode);
+    setJoinCode(demo ? (circle?.code ?? "") : squadCode);
     setDisplayName(
       demo ? demoMemberName : (myName || profileName).slice(0, 24),
     );
@@ -161,6 +190,11 @@ export function SquadScreen() {
       .trim();
     try {
       if (demo) {
+        if (form === "join" && (!circle || joinCode !== circle.code)) {
+          throw new Error(
+            "Use the sample Circle code or create a demo Circle.",
+          );
+        }
         setDemoMemberName(name);
         if (form === "create") {
           setDemoSquad({
@@ -183,10 +217,18 @@ export function SquadScreen() {
             (member) => member.name.toLowerCase() === name.toLowerCase(),
           )
         ) {
-          setDemoSquad((previous) => ({
-            ...previous,
-            members: appendMember(previous.members, name),
-          }));
+          setDemoSquad(
+            (previous) =>
+              previous && {
+                ...previous,
+                members: appendMember(
+                  previous.members,
+                  name,
+                  false,
+                  previous.portions,
+                ),
+              },
+          );
         }
       } else {
         const updated =
@@ -215,6 +257,82 @@ export function SquadScreen() {
     } catch (cause) {
       handleError(cause);
     }
+  }
+
+  async function manageCircle(action: CircleAction) {
+    if (!circle || !me) return;
+    const departingId =
+      action.action === "remove" ? action.targetMemberId : me.id;
+    if (demo) {
+      if (action.action === "delete") {
+        setDemoSquad(null);
+      } else {
+        const members = circle.members.filter(({ id }) => id !== departingId);
+        if (me.isHost && action.action === "leave" && members[0]) {
+          members[0] = { ...members[0], isHost: true };
+        }
+        const portions = claimed.filter(
+          ({ memberId, completedById }) =>
+            memberId !== departingId || completedById !== null,
+        );
+        const targetUnits = khatam ? 30 : members.length * effectiveGoal.target;
+        const completedUnits = khatam
+          ? portions.filter(({ completedById }) => completedById !== null)
+              .length
+          : members.reduce(
+              (total, member) =>
+                total +
+                Math.min(member.unitsReadToday ?? 0, effectiveGoal.target),
+              0,
+            );
+        setDemoSquad({
+          ...circle,
+          members,
+          portions,
+          completedUnits,
+          targetUnits,
+          khatamPercent: targetUnits
+            ? Math.round((100 * completedUnits) / targetUnits)
+            : 0,
+        });
+      }
+      if (action.action !== "remove") setDemoMemberName("");
+    } else {
+      const result = await manage.mutateAsync({
+        code: circle.code,
+        data: {
+          memberId: me.id,
+          readerKey: circleReaderKey,
+          action: action.action,
+          ...(action.action === "remove"
+            ? { targetMemberId: departingId }
+            : {}),
+        },
+      });
+      await queryClient.cancelQueries({ queryKey });
+      if (result.circle) {
+        saveCircle(result.circle);
+      } else {
+        if (action.action === "delete")
+          queryClient.removeQueries({ queryKey, exact: true });
+        setCircleMember("", "");
+        setSquadCode("");
+      }
+    }
+    setSelectedPara("");
+    setError("");
+    setMessage(
+      action.action === "delete"
+        ? "Circle deleted."
+        : action.action === "leave"
+          ? "You left the Circle."
+          : "Member removed from the Circle.",
+    );
+  }
+
+  function openPara(number: number) {
+    openReader("para", number);
+    window.scrollTo({ top: 0 });
   }
 
   async function changePortion(
@@ -385,9 +503,11 @@ export function SquadScreen() {
               Loading Circle…
             </p>
           )}
-          {live.isError && (
+          {!demo && live.isError && (
             <p role="alert" className="mt-3 text-sm text-destructive">
-              Couldn’t open that Circle. Check the join code and try again.
+              {deleted
+                ? "This Circle is no longer available."
+                : "Couldn’t open that Circle. Check the join code and try again."}
             </p>
           )}
           <div className="mt-4 flex flex-wrap gap-2">
@@ -409,7 +529,10 @@ export function SquadScreen() {
         </section>
       ) : (
         <>
-          <section className="rounded-3xl border border-wird-cover bg-wird-cover p-4 text-cover-ink sm:p-5">
+          <section
+            data-tour-target="circle-progress"
+            className="rounded-3xl border border-wird-cover bg-wird-cover p-4 text-cover-ink sm:p-5"
+          >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-xs font-medium text-cover-ink/75">
@@ -423,14 +546,26 @@ export function SquadScreen() {
                   {circle.name}
                 </h1>
               </div>
-              <button
-                type="button"
-                onClick={() => setShareOpen(true)}
-                aria-label="Share Circle card"
-                className="grid size-11 shrink-0 place-items-center rounded-xl border border-white/25 hover:bg-white/10"
-              >
-                <Share2 className="size-4" />
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {me && (
+                  <button
+                    type="button"
+                    onClick={() => setManagementOpen(true)}
+                    aria-label="Circle settings"
+                    className="flex min-h-11 items-center gap-1.5 rounded-xl border border-white/25 px-2.5 text-xs font-semibold hover:bg-white/10"
+                  >
+                    <Settings2 className="size-4" aria-hidden="true" /> Settings
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShareOpen(true)}
+                  aria-label="Share Circle card"
+                  className="grid size-11 shrink-0 place-items-center rounded-xl border border-white/25 hover:bg-white/10"
+                >
+                  <Share2 className="size-4" />
+                </button>
+              </div>
             </div>
             <div className="mt-4 flex items-end justify-between gap-2">
               <div>
@@ -482,10 +617,41 @@ export function SquadScreen() {
               )}
             </div>
           </section>
+          {!demo &&
+            !me &&
+            memberCircleCode === squadCode &&
+            !!circleMemberId && (
+              <p
+                role="status"
+                className="rounded-xl border border-border bg-card p-3 text-sm text-muted-foreground"
+              >
+                You’re no longer a member of this Circle.
+              </p>
+            )}
+          {nextPara && (
+            <button
+              type="button"
+              onClick={() => openPara(nextPara.juzNumber)}
+              className={cn(quietButton, "w-full justify-start px-4")}
+            >
+              <BookOpen className="size-4 text-primary" aria-hidden="true" />
+              {nextPara.versesRead ? "Continue" : "Open"} your Para{" "}
+              {nextPara.juzNumber}
+              <ChevronRight
+                className="ml-auto size-4 text-muted-foreground"
+                aria-hidden="true"
+              />
+            </button>
+          )}
           {khatam && memberProgress}
           {khatam ? (
             <section className={panel}>
-              <h2 className="font-display text-2xl">Para assignments</h2>
+              <h2
+                data-tour-target="circle-assignments"
+                className="font-display text-2xl"
+              >
+                Para assignments
+              </h2>
               {me && (
                 <p className="mt-1 text-sm text-muted-foreground">
                   Mark ayat as read in your assigned Paras to share your
@@ -535,15 +701,18 @@ export function SquadScreen() {
                       ({ id }) => id === value.completedById,
                     );
                     const isMine = me?.id === value.memberId;
+                    const completed = value.completedById !== null;
                     const label = reader
                       ? reader.id === value.memberId
                         ? "Complete"
                         : "Covered by " + reader.name
-                      : isMine
-                        ? "Your portion"
-                        : (owner?.name ?? "Claimed");
+                      : completed
+                        ? "Completed by a former member"
+                        : isMine
+                          ? "Your portion"
+                          : (owner?.name ?? "Claimed");
                     const readingProgress =
-                      !reader && value.versesRead && value.verseCount
+                      !completed && value.versesRead && value.verseCount
                         ? ` · ${value.versesRead} / ${value.verseCount} ayat read`
                         : "";
                     return (
@@ -553,14 +722,11 @@ export function SquadScreen() {
                       >
                         <button
                           type="button"
-                          onClick={() => {
-                            openReader("para", value.juzNumber);
-                            window.scrollTo({ top: 0 });
-                          }}
+                          onClick={() => openPara(value.juzNumber)}
                           className="group flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg text-left hover:text-primary"
                         >
                           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/8 text-xs font-bold text-primary">
-                            {reader ? (
+                            {completed ? (
                               <Check className="size-4" />
                             ) : (
                               value.juzNumber
@@ -579,7 +745,7 @@ export function SquadScreen() {
                           <ChevronRight className="ml-auto size-4 shrink-0" />
                         </button>
                         {me &&
-                          !reader &&
+                          !completed &&
                           completedParas.includes(value.juzNumber) && (
                             <button
                               type="button"
@@ -674,6 +840,15 @@ export function SquadScreen() {
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
+      )}
+      {managementOpen && circle && me && (
+        <CircleManagement
+          circle={circle}
+          member={me}
+          demo={demo}
+          onClose={() => setManagementOpen(false)}
+          onAction={manageCircle}
+        />
       )}
       <AppSheet
         open={!!form}

@@ -1,0 +1,69 @@
+WIRD AL-QURAN
+BuildGood Ramadan Global Buildathon | Quran track
+
+Target runtime — 3 minutes 45 seconds, including screen pauses and end card
+Use the voiceover lines as spoken copy. Directions in brackets are for the edit.
+
+
+00:00–00:20  OPEN ON ONE AYAH
+
+[Start on a dark phone screen. A generic “Keep your streak going” notification appears. Cut to the open Quran reader. Put “What would you come back for?” on screen for one beat.]
+
+What’s the streak you’d drop everything to save? For a lot of us, our phone already knows. I wanted it to ask us a better question. What if today’s streak began with one ayah you would still be thinking about tomorrow?
+
+
+00:20–01:14  MAKE THE DAILY HABIT VISIBLE
+
+[Reveal the Wird al-Quran Home screen. Tap Try Judge Demo. Enter a name, select 1 Surah, then save. Show a quick cut of opening Al-Fatihah and tapping Mark shown ayahs read. Let the Daily Wird card open on camera. Show the 7-day and 30-day cards in Wird Milestones, then the Share and Download PNG controls.]
+
+I’m [your name], and I built Wird al-Quran for Muslims who want to read the Quran regularly and need a place to start. A wird is a portion you come back to. Choose a goal that fits your day. Here I’m choosing one Surah.
+
+I read Al-Fatihah, mark it read, and my daily goal is complete. This card has my name and shows what I finished. The longer I keep going, the more milestones I can share. If I post one to my story or send it to my family, it gives somebody else an easy reason to start a goal of their own.
+
+
+01:14–01:37  SHOW THE REMINDER
+
+[Cut to a regular session with Judge Demo Mode off. Open Goal & Preferences. Show Daily reading reminder switched on and its local delivery window. Tap Preview notification. Show the real notification appearing and tap it to open Read. Add the small caption “Notification preview”.]
+
+On days I get busy, the app can send a daily reminder if I still have my goal to finish. I turn it on in Preferences, and the reminder takes me straight back to the reader. Here’s what it looks like on my device.
+
+
+01:37–02:30  READ WITH OTHER PEOPLE
+
+[Return to the demo Circle or use a prepared test Circle. Show its invite and the Khatam progress bar. Claim an available Para, then cut to the Member progress list. If recording a live Circle, show the second browser refresh and reveal a member’s updated progress. Finish on Create a Circle with the two goal modes visible.]
+
+Some days it’s easier to keep going when someone is reading with you. In Khatam Circle, I can invite a friend or family member with a link or code. Together we can divide the Quran’s 30 Paras. I claim a portion, and everyone in the Circle can see how far I’ve read. Each completed Para moves the whole Circle closer to one Khatam.
+
+We can also choose a Shared Daily Goal and read the same amount each day. A family can start small and see how everyone is doing. If someone gets busy, another member can cover a portion and the group can keep reading together.
+
+
+02:30–03:22  SHOW THE READER AND COMPANION
+
+[Open Read. Switch Mushaf to Study. Show the navigator, a translation, and the recitation control. Open Ask about this passage and ask “What is this passage about?” on Al-Fatihah. Follow with “its tafseer.” Expand the Ibn Kathir commentary and tap an ayah reference to show the reader jump. Keep Quran Foundation attribution visible.]
+
+Showing up is the first part. Understanding what I’m reading is what brings me back. There’s a Mushaf view for reading, and a Study view where I can read the translation, look at words, and listen to recitation.
+
+When I have a question, the Quran Companion starts from the passage I’m on. I can ask what Al-Fatihah is about and follow up with “its tafseer.” I can read the commentary and open an ayah in context. The Quran text, translations, tafsir, and recitations come from Quran Foundation.
+
+
+03:22–03:45  CLOSE WITH THE NEXT ACTION
+
+[Quick cuts in this order. One ayah on the reader. A named milestone card. The Circle’s progress. End on the Wird al-Quran mark and the live link. Keep the end card on screen for four seconds.]
+
+If a whole Surah feels like too much today, start with one ayah. Choose something you’ll want to come back to tomorrow, and invite someone to read beside you. Open Wird al-Quran, tap Try Judge Demo, and see what your first day can look like.
+
+[End card]
+Wird al-Quran
+wird-al-quran.vercel.app
+
+
+Recording notes
+
+- Keep the narration conversational. Leave a beat for the card, notification, and verse jump to appear.
+- If you play a moment of recitation, give it its own beat before the next voiceover line.
+- Use your actual name in the introduction and the demo. Use sample names and data for Circle screens.
+- Record the notification preview in a regular session on a browser that has permission. Label it as a preview on screen.
+- Leave time at the end for the live link. BuildGood’s submission guide asks for a live app, its code link, and a demo video no longer than four minutes.
+
+BuildGood submission guide — https://build.launchgood.com/guide
+Quran track brief — https://build.launchgood.com/tracks/quran

@@ -12,6 +12,7 @@ import {
 } from "react";
 import { DEFAULT_GOAL, READER_LIMITS, loadGoal, type ReaderMode, type WirdGoal } from "@/lib/wird-goal";
 import { useCircleReading } from "@/hooks/use-circle-reading";
+import { useDailyReminder } from "@/hooks/use-daily-reminder";
 import { loadReadingLog, recordReading, type ReadingLog, type ReadingPortion } from "@/lib/wird-progress";
 import { getGetQuranReadingIndexQueryKey, useGetQuranReadingIndex, type SquadDetail } from "@workspace/api-client-react";
 import {
@@ -221,6 +222,7 @@ interface AppState {
   setPaused: (p: boolean) => void;
   wirdCompletedToday: boolean;
   goalSheetOpen: boolean;
+  dailyReminder: ReturnType<typeof useDailyReminder>;
   setGoalSheetOpen: (open: boolean) => void;
   milestonesVaultOpen: boolean;
   setMilestonesVaultOpen: (open: boolean) => void;
@@ -481,6 +483,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     return log;
   }, [demo, demoWirdLog, savedWirdLog, todayKey, hasReachedGoal, paused]);
   const wirdCompletedToday = activeWirdLog[todayKey] === "completed";
+  const liveGoalComplete = savedWirdLog[todayKey] === "completed" ||
+    (savedReading[todayKey]?.[savedGoal.unit]?.length ?? 0) >= savedGoal.target;
+  const dailyReminder = useDailyReminder(
+    goalSheetOpen && !demo,
+    liveGoalComplete ? todayKey : null,
+    savedPaused,
+  );
   const completedParas = useMemo(() =>
     [...new Set(Object.values(readingLog).flatMap((day) => day.para ?? []))], [readingLog]);
 
@@ -633,6 +642,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         setPaused,
         wirdCompletedToday,
         goalSheetOpen,
+        dailyReminder,
         setGoalSheetOpen,
         milestonesVaultOpen,
         setMilestonesVaultOpen,

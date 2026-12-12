@@ -1,5 +1,6 @@
 import {
   ArrowUpRight,
+  Bell,
   MessageSquareText,
   Moon,
   PauseCircle,
@@ -63,6 +64,102 @@ function ProfileNameForm() {
   );
 }
 
+function DailyReminderSettings() {
+  const { dailyReminder, demo } = useAppState();
+  const {
+    enabled,
+    busy,
+    notice,
+    supported,
+    installFirst,
+    available,
+    loading,
+    schedule,
+    enable,
+    disable,
+    preview,
+  } = dailyReminder;
+  const description = demo
+    ? "Turn on reminders from your personal preferences after leaving Judge Demo Mode."
+    : installFirst
+      ? "On iPhone or iPad, add Wird al-Quran to your Home Screen and open it there."
+      : !supported
+        ? "This browser can’t receive Wird reminders."
+        : loading && !enabled
+          ? "Checking notification availability…"
+          : !available && !enabled
+            ? "Daily reminders are currently unavailable."
+            : schedule
+              ? `Daily between ${schedule} if you haven’t finished your goal.`
+              : "A daily notification if you haven’t finished your goal.";
+
+  return (
+    <section
+      aria-labelledby="daily-reminder-title"
+      className="rounded-2xl border border-border bg-background p-3.5"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3
+            id="daily-reminder-title"
+            className="flex items-center gap-2 text-sm font-semibold"
+          >
+            <Bell className="size-4 shrink-0 text-primary" aria-hidden="true" />{" "}
+            Daily reading reminder
+          </h3>
+          <p
+            id="daily-reminder-description"
+            className="mt-1 text-xs leading-relaxed text-muted-foreground"
+          >
+            {description}
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-label="Daily reading reminder"
+          aria-describedby="daily-reminder-description"
+          aria-checked={!demo && enabled}
+          disabled={demo || busy || !supported || (!enabled && !available)}
+          onClick={() => void (enabled ? disable() : enable())}
+          className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40"
+        >
+          <span
+            className={cn(
+              "relative h-7 w-12 rounded-full border border-border",
+              enabled && !demo ? "bg-primary" : "bg-muted",
+            )}
+          >
+            <span
+              className={cn(
+                "absolute left-1 top-1 size-5 rounded-full bg-card shadow-sm transition-transform motion-reduce:transition-none",
+                enabled && !demo && "translate-x-5",
+              )}
+            />
+          </span>
+        </button>
+      </div>
+      {!demo && enabled && (
+        <button
+          type="button"
+          onClick={() => void preview()}
+          className="mt-1 min-h-10 rounded-lg text-sm font-semibold text-primary hover:underline"
+        >
+          Preview notification
+        </button>
+      )}
+      {!demo && (notice || busy) && (
+        <p
+          role="status"
+          className="mt-1 text-xs leading-relaxed text-muted-foreground"
+        >
+          {busy ? "Updating your reminder…" : notice}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function GoalSheet() {
   const {
     goalSheetOpen,
@@ -86,6 +183,7 @@ export function GoalSheet() {
       <div className="space-y-4 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
         {goalSheetOpen && <ProfileNameForm />}
         <GoalPicker value={goal} onChange={setGoal} />
+        <DailyReminderSettings />
         <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-background p-3.5">
           <div>
             <p className="flex items-center gap-2 text-sm font-semibold">
@@ -148,7 +246,10 @@ export function GoalSheet() {
           <MessageSquareText className="size-4 shrink-0" aria-hidden="true" />
           <span>Send feedback</span>
           <span className="sr-only"> (opens in a new tab)</span>
-          <ArrowUpRight className="ml-auto size-4 shrink-0" aria-hidden="true" />
+          <ArrowUpRight
+            className="ml-auto size-4 shrink-0"
+            aria-hidden="true"
+          />
         </a>
       </div>
     </AppSheet>

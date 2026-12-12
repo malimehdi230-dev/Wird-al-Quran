@@ -72,3 +72,13 @@ Run [`lib/db/circle-progress.sql`](lib/db/circle-progress.sql) in the Neon SQL E
 Run [`lib/db/circle-management.sql`](lib/db/circle-management.sql) on existing databases before deploying Circle management. The column keeps completed Para assignments attributed when someone leaves. Fresh databases already include it.
 
 Create a Khatam Circle, join it from a second browser session, and claim a Para. Mark some ayat as read from the first session. In the second session, open **Member progress** and wait for it to refresh or use **Refresh member progress**. Repeat with a Shared Daily Goal to check the daily reading count.
+
+## 7. Enable daily Web Push reminders
+
+Run [`lib/db/reminders.sql`](lib/db/reminders.sql) on an existing database. Fresh databases get the table from `bootstrap.sql`.
+
+Generate one VAPID key pair with `pnpm --filter @workspace/api-server exec web-push generate-vapid-keys`. Save the results to the API project’s production environment as `REMINDER_VAPID_PUBLIC_KEY` and `REMINDER_VAPID_PRIVATE_KEY`. Set a random `CRON_SECRET` in the same project. Keep the private key and cron secret in server-side settings. Use a stable VAPID key pair so existing browser subscriptions stay valid. `REMINDER_VAPID_SUBJECT` can override the default contact URL for another deployment.
+
+Deploy the API and website. The API’s `vercel.json` schedules delivery once a day during the hour starting at 14:00 UTC. On Hobby, this is an approximate window. Preferences shows that window in the device’s local time. [Vercel Cron timing on Hobby](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing)
+
+On the deployed website, open **Goal & Preferences** and switch on **Daily reading reminder**. Allow browser notifications and use **Preview notification** to check the device’s notification settings. On iPhone or iPad, open the app from your Home Screen first. The preview appears immediately. The scheduled job delivers actual daily reminders based on reading progress synced from that device. [WebKit Web Push support](https://webkit.org/blog/13878/)

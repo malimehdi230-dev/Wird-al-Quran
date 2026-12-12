@@ -57,6 +57,9 @@ export default defineConfig({
     strictPort: true,
     host: '0.0.0.0',
     allowedHosts: true,
+    proxy: process.env.WIRD_DEV_API_ORIGIN
+      ? { '/api': process.env.WIRD_DEV_API_ORIGIN }
+      : undefined,
     fs: {
       strict: true,
     },

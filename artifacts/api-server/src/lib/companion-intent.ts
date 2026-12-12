@@ -1,4 +1,4 @@
-import { companionTopics, salahSurahs, salahTopics } from "./companion-topics";
+import { companionTopics } from "./companion-topics";
 import {
   detectKnowledgeQuestion,
   surahTopic,
@@ -7,7 +7,6 @@ import {
 
 export const companionLimits = { surah: 114, para: 30, ruku: 558, page: 604 };
 export type CompanionMode = keyof typeof companionLimits;
-export type CompanionExperience = "read" | "salah";
 export interface CompanionScope {
   mode: CompanionMode;
   number: number;
@@ -16,7 +15,6 @@ export interface CompanionScope {
 interface CompanionRequest {
   question: string;
   scope: CompanionScope | null;
-  experience: CompanionExperience;
 }
 
 export const maxCompanionQuestion = 360;
@@ -29,8 +27,6 @@ const UNRELATED =
   /\b(?:weather forecast|stock prices?|stock market|football score|write (?:me )?(?:code|a poem|an essay)|source code|programming language|sorting algorithm|api key|debug (?:code|my app)|medical diagnosis)\b/;
 const QURAN_ANCHOR =
   /\b(?:quran|ayah|ayat|ayats|verse|verses|surah|ruku|para|allah|tafsir|(?:this|current) (?:passage|page)|here)\b/;
-const RECITATION_ANCHOR =
-  /\b(?:this|current|selected) (?:surah|ayah|verse|passage|recitation)\b/;
 const DEFINITIONAL =
   /^(?:what is(?: the)?|who is|meaning of|define|what does .+ mean)\b/i;
 
@@ -55,9 +51,8 @@ export function parseCompanionRequest(body: unknown): CompanionRequest | null {
   const question = body.question.normalize("NFKC").trim();
   if (question.length < 2 || question.length > maxCompanionQuestion)
     return null;
-  const experience = body.experience === undefined ? "read" : body.experience;
-  if (experience !== "read" && experience !== "salah") return null;
-  if (body.scope === null) return { question, scope: null, experience };
+  if (body.experience !== undefined && body.experience !== "read") return null;
+  if (body.scope === null) return { question, scope: null };
   if (
     !isRecord(body.scope) ||
     Object.keys(body.scope).some(
@@ -73,14 +68,12 @@ export function parseCompanionRequest(body: unknown): CompanionRequest | null {
     !Number.isInteger(number) ||
     number < 1 ||
     number > companionLimits[mode as CompanionMode] ||
-    (experience === "salah" &&
-      (mode !== "surah" || !salahSurahs.has(number))) ||
     (focus !== undefined &&
       (typeof focus !== "string" || !VERSE_KEY.test(focus)))
   )
     return null;
   const scope: CompanionScope = { mode: mode as CompanionMode, number, focus };
-  return { question, scope, experience };
+  return { question, scope };
 }
 
 const QUESTION_WORDS =
@@ -114,7 +107,6 @@ export function questionTerms(question: string) {
 export function companionIntent(
   question: string,
   scope: CompanionScope | null,
-  experience: CompanionExperience,
 ) {
   const plain = wordsOnly(question);
   if (INSTRUCTION.test(plain) || UNRELATED.test(plain))
@@ -134,13 +126,6 @@ export function companionIntent(
         ? `${scope.number}:${reference}`
         : "";
     if (VERSE_KEY.test(key)) {
-      if (
-        experience === "salah" &&
-        !salahSurahs.has(Number(key.split(":")[0])) &&
-        !salahTopics.some((topic) => topic.verses.includes(key))
-      ) {
-        return { kind: "redirect" } as const;
-      }
       return {
         kind: "verse",
         key,
@@ -159,7 +144,7 @@ export function companionIntent(
   }
   const topic = surahTopic(plain);
   const padded = " " + (topic?.subject ?? plain) + " ";
-  const candidates = (experience === "salah" ? salahTopics : companionTopics)
+  const candidates = companionTopics
     .flatMap((topic) => {
       const matches = topic.terms.filter((term) =>
         padded.includes(" " + term + " "),
@@ -179,10 +164,8 @@ export function companionIntent(
     })
     .sort((a, b) => b.weight - a.weight);
   const eligible = QUESTION_WORDS.test(plain) || candidates.length > 0;
-  const localAnchor = experience === "salah" ? RECITATION_ANCHOR : QURAN_ANCHOR;
   if (
     eligible &&
-    experience === "read" &&
     !scope &&
     !candidates.length &&
     !topic?.name &&
@@ -192,15 +175,13 @@ export function companionIntent(
   }
   if (
     !eligible ||
-    (!topic?.name && !candidates.length && (!scope || !localAnchor.test(plain)))
+    (!topic?.name &&
+      !candidates.length &&
+      (!scope || !QURAN_ANCHOR.test(plain)))
   )
     return { kind: "redirect" } as const;
   const terms = questionTerms(topic?.subject ?? question);
   if (!terms.length && !candidates.length) return { kind: "clarify" } as const;
-  const searchPrayerTopics =
-    experience === "salah" &&
-    candidates.length > 0 &&
-    !RECITATION_ANCHOR.test(plain);
   if (DEFINITIONAL.test(plain) && candidates.length === 1 && !topic?.name) {
     return {
       kind: "topic-answer",
@@ -211,7 +192,6 @@ export function companionIntent(
     kind: "search",
     terms,
     candidates,
-    searchPrayerTopics,
     surahName: topic?.name,
   } as const;
 }

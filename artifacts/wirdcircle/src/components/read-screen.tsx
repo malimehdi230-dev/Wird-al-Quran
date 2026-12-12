@@ -844,7 +844,6 @@ export function ReadScreen() {
       {companion && (
         <QuranCompanion
           passage={companion}
-          source="read"
           onClose={() => setCompanion(null)}
           onCitation={({ chapterId, verseKey }) => {
             setCompanion(null);

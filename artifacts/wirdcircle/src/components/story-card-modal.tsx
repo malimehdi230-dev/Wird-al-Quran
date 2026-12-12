@@ -9,7 +9,6 @@ import {
 } from "@/components/ui/select";
 import { circleProgress } from "@/lib/circle-progress";
 import { GOAL_UNITS, goalProgressText } from "@/lib/wird-goal";
-import { TOTAL_CORE_PRAYER_WORDS } from "@/lib/salah-deck";
 import { Check, Copy, Download, MessageCircle, Share2 } from "lucide-react";
 import {
   useGetQuranChapter,
@@ -28,7 +27,7 @@ import {
 import { MilestoneCardCanvas } from "@/components/milestone-cards";
 
 export type StoryCardTheme = "emerald" | "obsidian" | "alabaster";
-export type ShareCardMode = "streak" | "circle" | "salah" | "ayah";
+export type ShareCardMode = "streak" | "circle" | "ayah";
 
 interface ThemePalette {
   id: StoryCardTheme;
@@ -95,13 +94,6 @@ export type StoryCardPayload =
       surahName: string;
       verses: QuranVerse[];
       initialVerseId?: number;
-    }
-  | {
-      kind: "salah";
-      surahName: string;
-      surahNameArabic: string;
-      wordsMastered: number;
-      wordsTotal: number;
     };
 
 interface CardRenderData {
@@ -123,13 +115,7 @@ interface CardRenderData {
   circleIsDaily: boolean;
   circleCode: string;
   circleMemberCount: number;
-  // Mode C: SalahXP
-  salahSurahName: string;
-  salahSurahArabic: string;
-  salahPercent: number;
-  salahWordsMastered: number;
-  salahWordsTotal: number;
-  // Mode D: Ayah
+  // Mode C: Ayah
   ayahSurahName: string;
   selectedVerse?: QuranVerse;
   reflection: string;
@@ -139,38 +125,28 @@ const CANVAS_W = 540;
 const CANVAS_H = 960;
 
 function ShareCardCanvas({ data }: { data: CardRenderData }) {
-  const { mode, theme } = data;
+  const { mode, theme, circlePercent } = data;
 
   const ringSize = 186;
   const ringStroke = 5.5;
   const ringRadius = (ringSize - ringStroke) / 2;
   const ringCircumference = 2 * Math.PI * ringRadius;
-  const ringPercent =
-    mode === "circle"
-      ? data.circlePercent
-      : Math.min(100, Math.max(0, Math.round(data.salahPercent)));
   const ringOffset =
-    ringCircumference - (ringPercent / 100) * ringCircumference;
+    ringCircumference - (circlePercent / 100) * ringCircumference;
 
   const topLeftLabel =
     mode === "streak"
       ? "Quran reading log"
       : mode === "circle"
         ? "Khatam Circle"
-        : mode === "salah"
-          ? "Salah Comprehension"
-          : "Ayah Reflection";
+        : "Ayah Reflection";
 
   const topRightLabel =
     mode === "streak"
       ? data.hijriDate
       : mode === "circle"
         ? `${data.circleMemberCount} Members`
-        : mode === "salah"
-          ? data.salahSurahName
-            ? "Surah " + data.salahSurahName
-            : "Core prayer words"
-          : `${data.ayahSurahName} · ${data.selectedVerse?.verseKey ?? ""}`;
+        : `${data.ayahSurahName} · ${data.selectedVerse?.verseKey ?? ""}`;
 
   return (
     <div
@@ -408,7 +384,7 @@ function ShareCardCanvas({ data }: { data: CardRenderData }) {
                 fill="none"
                 stroke={theme.ringStroke}
                 strokeWidth={ringStroke}
-                strokeLinecap={ringPercent ? "round" : "butt"}
+                strokeLinecap={circlePercent ? "round" : "butt"}
                 strokeDasharray={ringCircumference}
                 strokeDashoffset={ringOffset}
               />
@@ -431,7 +407,7 @@ function ShareCardCanvas({ data }: { data: CardRenderData }) {
                   color: theme.ink,
                 }}
               >
-                {ringPercent}%
+                {circlePercent}%
               </span>
               <span
                 style={{
@@ -461,7 +437,7 @@ function ShareCardCanvas({ data }: { data: CardRenderData }) {
             {data.circleIsDaily
               ? "Our shared daily reading"
               : "Our Khatam Circle"}{" "}
-            reached {ringPercent}% together.
+            reached {circlePercent}% together.
           </h2>
 
           <p
@@ -513,134 +489,7 @@ function ShareCardCanvas({ data }: { data: CardRenderData }) {
         </div>
       )}
 
-      {/* MODE C: SALAHXP MASTERY */}
-      {mode === "salah" && (
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            textAlign: "center",
-            gap: 28,
-            marginTop: "auto",
-            marginBottom: "auto",
-          }}
-        >
-          <span
-            dir="rtl"
-            lang="ar"
-            translate="no"
-            style={{
-              fontFamily: "'Amiri', Georgia, serif",
-              fontSize: 42,
-              color: theme.accent,
-              lineHeight: 1.4,
-            }}
-          >
-            {data.salahSurahArabic}
-          </span>
-
-          <div
-            style={{
-              position: "relative",
-              width: ringSize,
-              height: ringSize,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <svg
-              width={ringSize}
-              height={ringSize}
-              viewBox={`0 0 ${ringSize} ${ringSize}`}
-              style={{ transform: "rotate(-90deg)" }}
-            >
-              <circle
-                cx={ringSize / 2}
-                cy={ringSize / 2}
-                r={ringRadius}
-                fill="none"
-                stroke={theme.ringTrack}
-                strokeWidth={ringStroke}
-              />
-              <circle
-                cx={ringSize / 2}
-                cy={ringSize / 2}
-                r={ringRadius}
-                fill="none"
-                stroke={theme.ringStroke}
-                strokeWidth={ringStroke}
-                strokeLinecap={ringPercent ? "round" : "butt"}
-                strokeDasharray={ringCircumference}
-                strokeDashoffset={ringOffset}
-              />
-            </svg>
-            <div
-              style={{
-                position: "absolute",
-                inset: 0,
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <span
-                style={{
-                  fontFamily: "'Instrument Serif', Georgia, serif",
-                  fontSize: 56,
-                  lineHeight: 1,
-                  color: theme.ink,
-                }}
-              >
-                {ringPercent}%
-              </span>
-              <span
-                style={{
-                  marginTop: 6,
-                  fontSize: 10,
-                  letterSpacing: "0.18em",
-                  textTransform: "uppercase",
-                  color: theme.muted,
-                }}
-              >
-                Words mastered
-              </span>
-            </div>
-          </div>
-
-          <h2
-            style={{
-              fontFamily: "'Instrument Serif', Georgia, serif",
-              fontSize: 38,
-              lineHeight: 1.2,
-              fontWeight: 400,
-              maxWidth: 420,
-              margin: 0,
-              color: theme.ink,
-            }}
-          >
-            {data.salahWordsMastered} of {data.salahWordsTotal} words mastered
-          </h2>
-
-          <p
-            style={{
-              fontSize: 14,
-              lineHeight: 1.6,
-              color: theme.muted,
-              maxWidth: 380,
-              margin: 0,
-            }}
-          >
-            {data.salahSurahName
-              ? `Surah ${data.salahSurahName}`
-              : "Core Salah vocabulary"}
-          </p>
-        </div>
-      )}
-
-      {/* MODE D: AYAH REFLECTION */}
+      {/* MODE C: AYAH REFLECTION */}
       {mode === "ayah" && data.selectedVerse && (
         <div
           style={{
@@ -754,13 +603,7 @@ function ShareCardCanvas({ data }: { data: CardRenderData }) {
             textAlign: "right",
           }}
         >
-          {mode === "salah" && data.readerName ? (
-            <bdi>{data.readerName}</bdi>
-          ) : mode === "streak" ? (
-            "Daily Quran habit"
-          ) : (
-            "Build your daily habit"
-          )}
+          {mode === "streak" ? "Daily Quran habit" : "Build your daily habit"}
         </span>
       </div>
     </div>
@@ -770,7 +613,6 @@ function ShareCardCanvas({ data }: { data: CardRenderData }) {
 const MODE_TABS: Array<{ id: ShareCardMode; label: string }> = [
   { id: "streak", label: "Streak" },
   { id: "circle", label: "Circle" },
-  { id: "salah", label: "SalahXP" },
   { id: "ayah", label: "Ayah" },
 ];
 
@@ -793,7 +635,6 @@ export function StoryCardModal({
     setGoalSheetOpen,
     demoSquad,
     squadCode,
-    totalSalahMastered,
   } = useAppState();
   const milestones = useMilestones();
   const milestone = payload?.kind === "milestone" ? payload : null;
@@ -856,14 +697,6 @@ export function StoryCardModal({
   const selectedVerse =
     ayahVerses.find((v) => v.id === selectedVerseId) ?? ayahVerses[0];
 
-  const salahSurahName = payload.kind === "salah" ? payload.surahName : "";
-  const salahSurahArabic =
-    payload.kind === "salah" ? payload.surahNameArabic : "الصلاة";
-  const salahWordsMastered =
-    payload.kind === "salah" ? payload.wordsMastered : totalSalahMastered;
-  const salahWordsTotal =
-    payload.kind === "salah" ? payload.wordsTotal : TOTAL_CORE_PRAYER_WORDS;
-  const salahPercent = Math.round((salahWordsMastered / salahWordsTotal) * 100);
   const isMilestone = milestone !== null;
   const cardReady =
     isMilestone ||
@@ -872,7 +705,7 @@ export function StoryCardModal({
 
   const theme = THEMES[themeId];
   const isStreak = !isMilestone && mode === "streak";
-  const isPersonalCard = isStreak || isMilestone || mode === "salah";
+  const isPersonalCard = isStreak || isMilestone;
   const readerName = isPersonalCard && includeName ? profileName : "";
   const milestoneTier = milestone?.tier ?? "daily";
   const tierMeta = MILESTONE_META[milestoneTier];
@@ -926,11 +759,6 @@ export function StoryCardModal({
     circleIsDaily: activeSquad?.goalMode === "shared",
     circleCode: activeSquad?.code ?? "",
     circleMemberCount: activeSquad?.members.length ?? 0,
-    salahSurahName,
-    salahSurahArabic,
-    salahPercent,
-    salahWordsMastered,
-    salahWordsTotal,
     ayahSurahName,
     selectedVerse,
     reflection,
@@ -965,11 +793,9 @@ export function StoryCardModal({
         ? `${streakCaption}${byline} • Wird al-Quran${publicLink}`
         : mode === "circle"
           ? `${cardData.circleName}: ${cardData.circleCount} of ${cardData.circleTarget} ${cardData.circleUnit.toLowerCase()} logged together · ${cardData.circlePercent}% of ${cardData.circleIsDaily ? "today’s goal" : "our Khatam"}. Join with code ${cardData.circleCode} on Wird al-Quran${localHost ? "" : ` ${appUrl}?squad=${cardData.circleCode}`}.`
-          : mode === "salah"
-            ? `${salahWordsMastered} of ${salahWordsTotal} words mastered (${salahPercent}%) · ${salahSurahName ? "Surah " + salahSurahName : "Core Salah vocabulary"}${byline} • Wird al-Quran${publicLink}`
-            : selectedVerse
-              ? `"${verseText}" — Surah ${ayahSurahName} (${selectedVerse.verseKey})${reflection.trim() ? `\n\n${reflection.trim()}` : ""}\n\nWird al-Quran${publicLink}`
-              : "");
+          : selectedVerse
+            ? `"${verseText}" — Surah ${ayahSurahName} (${selectedVerse.verseKey})${reflection.trim() ? `\n\n${reflection.trim()}` : ""}\n\nWird al-Quran${publicLink}`
+            : "");
 
   const fileName = isMilestone
     ? `wird-al-quran-${milestoneTier}-milestone.png`
@@ -1142,7 +968,7 @@ export function StoryCardModal({
       <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
         {!isMilestone && (
           <div
-            className="grid grid-cols-4 gap-1 rounded-xl border border-black/8 bg-background/70 p-1 text-[11px] dark:border-white/10"
+            className="grid grid-cols-3 gap-1 rounded-xl border border-black/8 bg-background/70 p-1 text-[11px] dark:border-white/10"
             role="group"
             aria-label="Choose what to share"
           >

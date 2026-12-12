@@ -5,26 +5,7 @@ interface Topic {
   verses: readonly string[];
 }
 
-export const salahSurahs: ReadonlySet<number> = new Set([
-  1, 108, 112, 113, 114,
-]);
-const prayerTopic: Topic = {
-  id: "prayer",
-  terms: [
-    "prayer",
-    "pray",
-    "salah",
-    "salat",
-    "namaz",
-    "khushu",
-    "recite in prayer",
-  ],
-  summary:
-    "The Quran directs believers to establish prayer in remembrance of Allah and describes humility in prayer as a quality of successful believers.",
-  verses: ["20:14", "23:1", "23:2"],
-};
-
-export const salahTopics: readonly Topic[] = [
+export const companionTopics: readonly Topic[] = [
   {
     id: "khushu",
     terms: [
@@ -97,23 +78,6 @@ export const salahTopics: readonly Topic[] = [
     verses: ["2:43", "22:77"],
   },
   {
-    id: "reciting-al-fatihah",
-    terms: [
-      "al fatihah",
-      "al fatiha",
-      "surah fatiha",
-      "opening prayer",
-      "straight path",
-    ],
-    summary:
-      "In Al-Fatihah, the worshipper declares that worship and requests for help are directed to Allah alone, then asks for guidance to the straight path.",
-    verses: ["1:5", "1:6"],
-  },
-  prayerTopic,
-];
-
-export const companionTopics: readonly Topic[] = [
-  {
     id: "guidance",
     terms: [
       "guidance",
@@ -143,7 +107,13 @@ export const companionTopics: readonly Topic[] = [
       "Surah Al-Ikhlas affirms that Allah is One, self-sufficient, and without any equal.",
     verses: ["112:1", "112:2", "112:3", "112:4"],
   },
-  prayerTopic,
+  {
+    id: "prayer",
+    terms: ["prayer", "pray", "salah", "salat", "namaz", "recite in prayer"],
+    summary:
+      "The Quran directs believers to establish prayer in remembrance of Allah and describes humility in prayer as a quality of successful believers.",
+    verses: ["20:14", "23:1", "23:2"],
+  },
   {
     id: "patience",
     terms: [

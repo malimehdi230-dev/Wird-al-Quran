@@ -18,46 +18,11 @@ import { useAppState } from "@/lib/app-state";
 import { StoryCardModal } from "@/components/story-card-modal";
 import { circleProgress } from "@/lib/circle-progress";
 import { useMilestones } from "@/lib/milestones";
-import { TOTAL_CORE_PRAYER_WORDS } from "@/lib/salah-deck";
 import { goalProgressText } from "@/lib/wird-goal";
 import { cn } from "@/lib/utils";
 
 const milestoneLabels = ["Daily", "7-Day", "30-Day", "Para", "Khatam"];
 const streakCard = { kind: "streak" } as const;
-
-function SalahRing({ percent }: { percent: number }) {
-  return (
-    <span className="relative grid size-10 shrink-0 place-items-center text-[11px] font-bold tabular-nums text-primary sm:size-14 sm:text-xs">
-      <svg
-        viewBox="0 0 56 56"
-        className="absolute inset-0 size-full -rotate-90"
-        aria-hidden="true"
-      >
-        <circle
-          cx="28"
-          cy="28"
-          r="24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3"
-          opacity=".14"
-        />
-        <circle
-          cx="28"
-          cy="28"
-          r="24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3"
-          pathLength="100"
-          strokeDasharray={percent + " 100"}
-          strokeLinecap={percent ? "round" : "butt"}
-        />
-      </svg>
-      {percent}%
-    </span>
-  );
-}
 
 export function HomeScreen() {
   const {
@@ -77,8 +42,6 @@ export function HomeScreen() {
     wirdCompletedToday,
     demoSquad,
     squadCode,
-    overallSalahPercent,
-    totalSalahMastered,
   } = useAppState();
   const milestones = useMilestones();
   const [shareOpen, setShareOpen] = useState(false);
@@ -113,7 +76,10 @@ export function HomeScreen() {
             onClick={() => setCalendarSheetOpen(true)}
             className="inline-flex min-h-9 items-center gap-2 rounded-full border border-cover-ink/25 px-3 text-xs font-medium hover:bg-white/10"
           >
-            <CalendarDays className="size-3.5 text-wird-gold" aria-hidden="true" />{" "}
+            <CalendarDays
+              className="size-3.5 text-wird-gold"
+              aria-hidden="true"
+            />{" "}
             {hijriDate}
           </button>
           <button
@@ -208,51 +174,33 @@ export function HomeScreen() {
         </button>
       </section>
 
-      <div className="grid gap-3 min-[360px]:grid-cols-2">
-        <button
-          type="button"
-          onClick={() => setCalendarSheetOpen(true)}
-          className="group relative flex min-w-0 flex-col items-start gap-2 rounded-2xl border border-border bg-card p-3.5 text-left hover:border-primary/35 sm:flex-row sm:items-center sm:gap-3"
-        >
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/8 text-primary sm:size-14 sm:rounded-2xl">
-            <Flame className="size-5" />
+      <button
+        type="button"
+        onClick={() => setCalendarSheetOpen(true)}
+        className="group flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-3.5 text-left hover:border-primary/35"
+      >
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/8 text-primary">
+          <Flame className="size-5" aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-xs font-semibold text-muted-foreground">
+            Reading streak
           </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-xs font-semibold text-muted-foreground">
-              Reading streak
-            </span>
-            <span className="mt-0.5 block text-2xl font-semibold leading-none tabular-nums">
-              {milestones.currentStreak}{" "}
-              <span className="text-sm">
-                {milestones.currentStreak === 1 ? "day" : "days"}
-              </span>
-            </span>
-            <span className="mt-1.5 block text-xs text-muted-foreground">
-              {streakStatus}
+          <span className="mt-0.5 block text-2xl font-semibold leading-none tabular-nums">
+            {milestones.currentStreak}{" "}
+            <span className="text-sm">
+              {milestones.currentStreak === 1 ? "day" : "days"}
             </span>
           </span>
-          <ChevronRight className="absolute right-3.5 top-4 size-4 shrink-0 text-muted-foreground group-hover:text-primary sm:static" />
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("salah")}
-          className="group relative flex min-w-0 flex-col items-start gap-2 rounded-2xl border border-border bg-card p-3.5 text-left hover:border-primary/35 sm:flex-row sm:items-center sm:gap-3"
-        >
-          <SalahRing percent={overallSalahPercent} />
-          <span className="min-w-0 flex-1">
-            <span className="block text-xs font-semibold text-muted-foreground">
-              SalahXP
-            </span>
-            <span className="mt-0.5 block text-sm font-bold tabular-nums">
-              {totalSalahMastered} of {TOTAL_CORE_PRAYER_WORDS} words
-            </span>
-            <span className="mt-1 block text-xs text-muted-foreground">
-              Understand the core words of daily prayer
-            </span>
+          <span className="mt-1.5 block text-xs text-muted-foreground">
+            {streakStatus}
           </span>
-          <ChevronRight className="absolute right-3.5 top-4 size-4 shrink-0 text-muted-foreground group-hover:text-primary sm:static" />
-        </button>
-      </div>
+        </span>
+        <ChevronRight
+          className="size-4 shrink-0 text-muted-foreground group-hover:text-primary"
+          aria-hidden="true"
+        />
+      </button>
 
       <section className="rounded-2xl border border-border bg-card p-3.5">
         <button

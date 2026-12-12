@@ -63,7 +63,7 @@ The API enforces 8 questions per minute and 45 per day per IPv4 address or IPv6 
 
 On a Gemini quota response, the API pauses Gemini calls across instances and continues answering from Quran sources. Backup credentials are used for authentication failures. Import Gemini keys as Secrets in the Express project's environment settings and redeploy the API project.
 
-In **Read**, open **Ask about this passage**, switch to **Across the Quran**, and ask about patience. Open a citation to verify that it jumps to the ayah. In **SalahXP**, open **Salah Companion**, ask about Al-Fatihah, and then use **Prayer in the Quran** to ask about wudu. Ask about fasting in the Salah Companion to check that it directs you to Read.
+In **Read**, open **Ask about this passage**, switch to **Across the Quran**, and ask about patience. Open a citation to verify that it jumps to the ayah. You can also ask about Quranic topics such as wudu or qiblah from this companion.
 
 ## 6. Enable Circle member progress
 

@@ -1,6 +1,6 @@
 # Wird al-Quran
 
-A refined, mobile-first Quran habit and Salah comprehension web app for Gen Z Muslims, powered by the Quran Foundation Production Content API.
+A mobile-first app for building a daily Quran reading habit and reading together in Khatam Circles, powered by the Quran Foundation Production Content API.
 
 ## Run & Operate
 

@@ -46,12 +46,6 @@ const MAX_QUESTION = 360;
 const STARTERS = {
   focused: ["Explain this ayah", "Show me the translation of this ayah"],
   passage: ["What is this passage about?", "What does it say about guidance?"],
-  salahRecitation: ["What is this Surah about?", "Explain ayah 1"],
-  salahPrayer: [
-    "What does the Quran say about wudu?",
-    "What does the Quran say about khushu?",
-    "What does the Quran say about prayer times?",
-  ],
   all: [
     "What does the Quran say about patience?",
     "Explain 2:255",
@@ -130,12 +124,10 @@ function Sources({
 
 export function QuranCompanion({
   passage,
-  source,
   onClose,
   onCitation,
 }: {
   passage: CompanionPassage;
-  source: "read" | "salah";
   onClose: () => void;
   onCitation: (citation: Citation) => void;
 }) {
@@ -149,27 +141,14 @@ export function QuranCompanion({
   const nextId = useRef(0);
   const scroll = useRef<HTMLDivElement>(null);
   const lastExchange = useRef<HTMLDivElement>(null);
-  const isSalah = source === "salah";
-  const title = isSalah ? "Salah Companion" : "Quran Companion";
-  const broaderScopeLabel = isSalah
-    ? "Prayer in the Quran"
-    : "Across the Quran";
-  const currentScopeLabel = passage.focus
-    ? "This ayah"
-    : isSalah
-      ? "This Surah"
-      : "This passage";
+  const currentScopeLabel = passage.focus ? "This ayah" : "This passage";
   const scope = acrossQuran ? null : passage;
   const wait = Math.max(0, Math.ceil((cooldownUntil - now) / 1_000));
   const starterKey = acrossQuran
-    ? isSalah
-      ? "salahPrayer"
-      : "all"
+    ? "all"
     : passage.focus
       ? "focused"
-      : isSalah
-        ? "salahRecitation"
-        : "passage";
+      : "passage";
   const disabled = pending || wait > 0;
 
   useEffect(() => () => request.current?.abort(), []);
@@ -225,7 +204,6 @@ export function QuranCompanion({
         ]),
         body: JSON.stringify({
           question: input,
-          experience: source,
           scope: questionScope && {
             mode: questionScope.mode,
             number: questionScope.number,
@@ -284,15 +262,11 @@ export function QuranCompanion({
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      title={title}
+      title="Quran Companion"
       titleClassName="text-[1.45rem] sm:text-3xl"
-      description={
-        isSalah
-          ? "Quranic guidance on prayer and recitation."
-          : "Ask about a Surah, a passage, or the Quran."
-      }
+      description="Ask about a Surah, a passage, or the Quran."
       tall
-      testId={`quran-companion-${source}`}
+      testId="quran-companion-read"
       width="max-w-[36rem]"
     >
       <div className="shrink-0 border-b border-border bg-background px-4 py-3 sm:px-5">
@@ -319,7 +293,7 @@ export function QuranCompanion({
               ) : (
                 <BookOpen className="size-3.5" aria-hidden="true" />
               )}
-              {across ? broaderScopeLabel : currentScopeLabel}
+              {across ? "Across the Quran" : currentScopeLabel}
             </button>
           ))}
         </div>
@@ -333,7 +307,7 @@ export function QuranCompanion({
       <div
         ref={scroll}
         role="log"
-        aria-label={title + " conversation"}
+        aria-label="Quran Companion conversation"
         className="relative min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain bg-background/55 p-4 sm:p-5"
       >
         {!exchanges.length && (
@@ -343,22 +317,14 @@ export function QuranCompanion({
               aria-hidden="true"
             />
             <p className="font-display text-2xl leading-tight">
-              {isSalah
-                ? acrossQuran
-                  ? "Explore prayer in the Quran"
-                  : "Understand what you recite"
-                : acrossQuran
-                  ? "What would you like to explore?"
-                  : passage.focus
-                    ? "Take a closer look"
-                    : "Read with understanding"}
+              {acrossQuran
+                ? "What would you like to explore?"
+                : passage.focus
+                  ? "Take a closer look"
+                  : "Read with understanding"}
             </p>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              {isSalah
-                ? acrossQuran
-                  ? "Ask about prayer, wudu, or qiblah."
-                  : "Explore the meaning of the Surah you recite in Salah."
-                : "Ask for an ayah, a translation, or a theme to explore."}
+              Ask for an ayah, a translation, or a theme to explore.
             </p>
             <div className="mt-4 space-y-2">
               {STARTERS[starterKey].map((starter) => (
@@ -387,7 +353,7 @@ export function QuranCompanion({
           >
             <div className="ml-auto w-fit max-w-[90%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2.5 text-primary-foreground">
               <p className="text-[11px] font-medium text-primary-foreground/80">
-                {exchange.scope?.label ?? broaderScopeLabel}
+                {exchange.scope?.label ?? "Across the Quran"}
               </p>
               <p
                 dir="auto"
@@ -439,7 +405,7 @@ export function QuranCompanion({
       >
         <div className="flex items-end gap-2 rounded-2xl border border-border bg-background p-1.5 focus-within:border-primary/60">
           <label htmlFor="companion-message" className="sr-only">
-            {isSalah ? "Ask a Salah question" : "Ask a Quran question"}
+            Ask a Quran question
           </label>
           <textarea
             data-sheet-focus
@@ -460,15 +426,11 @@ export function QuranCompanion({
             }}
             maxLength={MAX_QUESTION}
             placeholder={
-              isSalah
-                ? acrossQuran
-                  ? "Ask about prayer…"
-                  : "Ask about this Surah…"
-                : acrossQuran
-                  ? "Ask about the Quran…"
-                  : passage.focus
-                    ? "Ask about this ayah…"
-                    : "Ask about this passage…"
+              acrossQuran
+                ? "Ask about the Quran…"
+                : passage.focus
+                  ? "Ask about this ayah…"
+                  : "Ask about this passage…"
             }
             className="field-sizing-content min-h-10 max-h-28 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-2 py-2 text-base leading-6 outline-none placeholder:text-muted-foreground"
           />

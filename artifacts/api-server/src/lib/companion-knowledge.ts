@@ -1,5 +1,4 @@
 import type { CompanionScope } from "./companion-intent";
-import { salahSurahs } from "./companion-topics";
 import {
   getQuranChapters,
   getQuranCompanionSurahInfo,
@@ -325,17 +324,12 @@ export async function getNamedCompanionSurah(name: string) {
   return findChapter((await getChapters()).chapters, name);
 }
 
-type KnowledgeAnswer =
-  | { text: string; source?: string }
-  | { clarify: string }
-  | { salahRedirect: true };
+type KnowledgeAnswer = { text: string; source?: string } | { clarify: string };
 
 export async function answerKnowledge(
   question: KnowledgeQuestion,
-  isSalah: boolean,
 ): Promise<KnowledgeAnswer> {
   if (question.kind === "quran-fact") {
-    if (isSalah) return { salahRedirect: true };
     if (question.fact === "surahs")
       return { text: "The Quran has 114 Surahs (chapters)." };
     if (question.fact === "paras")
@@ -400,7 +394,6 @@ export async function answerKnowledge(
       clarify:
         "Which Surah do you mean? Try its name or number, like Al-Fatihah or Surah 1.",
     };
-  if (isSalah && !salahSurahs.has(chapter.id)) return { salahRedirect: true };
   const name = "Surah " + chapter.nameSimple;
   switch (question.fact) {
     case "ayah-count":

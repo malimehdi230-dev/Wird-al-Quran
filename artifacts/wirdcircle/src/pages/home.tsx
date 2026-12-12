@@ -5,7 +5,6 @@ import {
   Home as HomeIcon,
   Moon,
   SlidersHorizontal,
-  Sparkles,
   Sun,
   Users,
 } from "lucide-react";
@@ -26,12 +25,6 @@ const SquadScreen = lazy(() =>
     default: module.SquadScreen,
   })),
 );
-const SalahXP = lazy(() =>
-  import("@/components/salah-xp").then((module) => ({
-    default: module.SalahXP,
-  })),
-);
-
 const NAV_ITEMS: Array<{
   id: NavTab;
   label: string;
@@ -41,7 +34,6 @@ const NAV_ITEMS: Array<{
   { id: "home", label: "Home", screenTitle: "Today", icon: HomeIcon },
   { id: "read", label: "Read", screenTitle: "Read", icon: BookOpen },
   { id: "squad", label: "Circle", screenTitle: "Circle", icon: Users },
-  { id: "salah", label: "Salah", screenTitle: "SalahXP", icon: Sparkles },
 ];
 
 export default function Home() {
@@ -258,7 +250,6 @@ export default function Home() {
               {activeTab === "home" && <HomeScreen />}
               {activeTab === "read" && <ReadScreen />}
               {activeTab === "squad" && <SquadScreen />}
-              {activeTab === "salah" && <SalahXP />}
             </div>
           </Suspense>
         </main>
@@ -268,7 +259,7 @@ export default function Home() {
       <nav
         aria-label="Bottom navigation"
         data-testid="tabbar-mobile"
-        className="fixed inset-x-0 bottom-0 z-30 grid h-[calc(4rem+env(safe-area-inset-bottom))] grid-cols-4 border-t border-cover-ink/15 bg-wird-cover pb-[env(safe-area-inset-bottom)] text-cover-ink md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid h-[calc(4rem+env(safe-area-inset-bottom))] grid-cols-3 border-t border-cover-ink/15 bg-wird-cover pb-[env(safe-area-inset-bottom)] text-cover-ink md:hidden"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;

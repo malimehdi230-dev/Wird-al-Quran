@@ -1,15 +1,10 @@
 import { chooseCompanionTopic } from "./companion-gemini";
-import {
-  companionIntent,
-  type CompanionExperience,
-  type CompanionScope,
-} from "./companion-intent";
+import { companionIntent, type CompanionScope } from "./companion-intent";
 import {
   answerKnowledge,
   getNamedCompanionSurah,
   wordsOnly,
 } from "./companion-knowledge";
-import { salahSurahs } from "./companion-topics";
 import {
   getQuranCompanionPassagePage,
   getQuranCompanionVerse,
@@ -40,11 +35,6 @@ interface Reply {
 const REDIRECT: Reply = {
   kind: "redirect",
   text: "I’m here to help you explore the Quran. Try asking about an ayah, a Surah, or a theme like patience or gratitude.",
-  citations: [],
-};
-const SALAH_REDIRECT: Reply = {
-  kind: "redirect",
-  text: "I can help with the Surah you recite in Salah and Quranic guidance on prayer. Try asking about Al-Fatihah, wudu, or qiblah. For other Quran topics, open the companion in Read.",
   citations: [],
 };
 
@@ -144,25 +134,19 @@ const RELATED_TERMS: Record<string, readonly string[]> = {
 export async function answerCompanion(
   question: string,
   scope: CompanionScope | null,
-  experience: CompanionExperience,
 ): Promise<Reply> {
-  const isSalah = experience === "salah";
-  const redirect = isSalah ? SALAH_REDIRECT : REDIRECT;
-  const intent = companionIntent(question, scope, experience);
-  if (intent.kind === "redirect") return redirect;
+  const intent = companionIntent(question, scope);
+  if (intent.kind === "redirect") return REDIRECT;
   if (intent.kind === "unsupported")
     return clarify(
       "I couldn’t find a clear answer to that Quran question. Try naming the Surah or asking about one part of the question.",
     );
   if (intent.kind === "clarify")
     return clarify(
-      isSalah
-        ? "Try an ayah from your recitation, like 1:6, or a question about prayer."
-        : "Please name an ayah, like 1:6, or ask about a Quranic topic.",
+      "Please name an ayah, like 1:6, or ask about a Quranic topic.",
     );
   if (intent.kind === "quran-fact" || intent.kind === "surah-fact") {
-    const answer = await answerKnowledge(intent, isSalah);
-    if ("salahRedirect" in answer) return SALAH_REDIRECT;
+    const answer = await answerKnowledge(intent);
     if ("clarify" in answer) return clarify(answer.clarify);
     return { kind: "answer", ...answer, citations: [] };
   }
@@ -177,9 +161,7 @@ export async function answerCompanion(
       );
     if (!withinScope(verse, scope)) {
       return clarify(
-        isSalah
-          ? "That ayah is outside your current recitation. Switch to Prayer in the Quran to look it up."
-          : "That ayah is outside this passage. Switch to Across the Quran to look it up.",
+        "That ayah is outside this passage. Switch to Across the Quran to look it up.",
       );
     }
     return verseReply(verse);
@@ -193,12 +175,12 @@ export async function answerCompanion(
       );
     }
     if (scope.mode === "surah" && intent.explain) {
-      const answer = await answerKnowledge(
-        { kind: "surah-fact", fact: "overview", chapterId: scope.number },
-        isSalah,
-      );
+      const answer = await answerKnowledge({
+        kind: "surah-fact",
+        fact: "overview",
+        chapterId: scope.number,
+      });
       if ("clarify" in answer) return clarify(answer.clarify);
-      if ("salahRedirect" in answer) return SALAH_REDIRECT;
       return { kind: "answer", ...answer, citations: [] };
     }
     const { verses } = await getQuranCompanionPassagePage(
@@ -218,7 +200,7 @@ export async function answerCompanion(
       citations: verses.slice(0, 3).map(cite),
     };
   }
-  if (intent.kind !== "search") return redirect;
+  if (intent.kind !== "search") return REDIRECT;
   let searchScope = scope;
   if (intent.surahName) {
     const chapter = await getNamedCompanionSurah(intent.surahName);
@@ -226,10 +208,9 @@ export async function answerCompanion(
       return clarify(
         "I couldn’t match that Surah. Try its name or number, like Al-Fatihah or Surah 1.",
       );
-    if (isSalah && !salahSurahs.has(chapter.id)) return SALAH_REDIRECT;
     searchScope = { mode: "surah", number: chapter.id };
   }
-  if (!searchScope || (intent.searchPrayerTopics && !intent.surahName)) {
+  if (!searchScope) {
     const topic = await chooseCompanionTopic(intent.candidates);
     if (topic) {
       const verses = await Promise.all(
@@ -238,7 +219,7 @@ export async function answerCompanion(
       const citations = verses.filter((verse) => verse !== null).map(cite);
       return { kind: "answer", text: topic.summary, citations };
     }
-    if (!isSalah && intent.terms.length) {
+    if (intent.terms.length) {
       const keys = await searchQuranVerses(intent.terms.join(" ")).catch(
         () => [] as string[],
       );
@@ -258,7 +239,7 @@ export async function answerCompanion(
         };
       }
     }
-    return redirect;
+    return REDIRECT;
   }
 
   const focusedVerse = searchScope.focus
@@ -300,11 +281,7 @@ export async function answerCompanion(
     .sort((a, b) => b.score - a.score);
 
   if (!ranked.length) {
-    return clarify(
-      isSalah
-        ? "I couldn’t find a clear match in this recitation. Try a specific ayah or switch to Prayer in the Quran."
-        : NO_MATCH,
-    );
+    return clarify(NO_MATCH);
   }
   const best = ranked[0].verse;
   return {

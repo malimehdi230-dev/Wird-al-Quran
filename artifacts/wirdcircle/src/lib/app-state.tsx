@@ -14,14 +14,6 @@ import { useCircleReading } from "@/hooks/use-circle-reading";
 import { loadReadingLog, recordReading, type ReadingLog, type ReadingPortion } from "@/lib/wird-progress";
 import { getGetQuranReadingIndexQueryKey, useGetQuranReadingIndex, type SquadDetail } from "@workspace/api-client-react";
 import {
-  PRAYER_DECK,
-  TOTAL_CORE_PRAYER_WORDS,
-  countMasteredWords,
-  buildDemoMasteredSet,
-  loadSavedMasteredSet,
-  saveMasteredSet,
-} from "@/lib/salah-deck";
-import {
   buildDemoWirdLog,
   formatHijriFull,
   formatHijriShort,
@@ -32,7 +24,7 @@ import {
 } from "@/lib/hijri-calendar";
 
 export type Theme = "light" | "dark";
-export type NavTab = "home" | "read" | "squad" | "salah";
+export type NavTab = "home" | "read" | "squad";
 
 type ReaderLocation = {
   mode: ReaderMode;
@@ -65,7 +57,8 @@ function tabFromUrl(): NavTab {
   const params = new URLSearchParams(window.location.search);
   const tab = params.get("tab");
   if (tab === "circle") return "squad";
-  if (tab === "home" || tab === "read" || tab === "squad" || tab === "salah") return tab;
+  if (tab === "salah") return "read";
+  if (tab === "home" || tab === "read" || tab === "squad") return tab;
   return params.has("squad") ? "squad" : "home";
 }
 
@@ -230,12 +223,6 @@ interface AppState {
   circleReaderKey: string;
   myName: string;
   setCircleMember: (code: string, name: string, id?: number) => void;
-  // Shared SalahXP mastery state
-  masteredSet: Set<string>;
-  markMastered: (wordKey: string) => void;
-  toggleMastered: (wordKey: string) => void;
-  overallSalahPercent: number;
-  totalSalahMastered: number;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -439,13 +426,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     squadCode, memberCircleCode, circleMemberId, circleReaderKey, myName, demo, demoMemberName, demoSquad, setDemoSquad,
   });
 
-  const [savedMastered, setSavedMastered] = useState<Set<string>>(() =>
-    loadSavedMasteredSet(),
-  );
-  const [demoMastered, setDemoMastered] = useState<Set<string>>(() =>
-    buildDemoMasteredSet(),
-  );
-
   useEffect(() => {
     const refresh = () => setClockDay(todayIsoForOffset(0));
     const intervalId = window.setInterval(refresh, 30_000);
@@ -530,7 +510,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setDemoSquad(INITIAL_DEMO_SQUAD);
     setDemoMemberName("Ali");
     resetDemoCircleReading();
-    setDemoMastered(buildDemoMasteredSet());
     setDemoReading({});
     setDemoWirdLog({});
     setDemoPaused(false);
@@ -561,58 +540,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     }
     window.history.replaceState({}, "", url.toString());
   }, [squadCode, demo]);
-
-  const masteredSet = demo ? demoMastered : savedMastered;
-
-  const markMastered = useCallback(
-    (wordKey: string) => {
-      if (demo) {
-        setDemoMastered((prev) => {
-          if (prev.has(wordKey)) return prev;
-          const next = new Set(prev);
-          next.add(wordKey);
-          return next;
-        });
-      } else {
-        setSavedMastered((prev) => {
-          if (prev.has(wordKey)) return prev;
-          const next = new Set(prev);
-          next.add(wordKey);
-          saveMasteredSet(next);
-          return next;
-        });
-      }
-    },
-    [demo],
-  );
-
-  const toggleMastered = useCallback(
-    (wordKey: string) => {
-      const updater = (prev: Set<string>) => {
-        const next = new Set(prev);
-        if (next.has(wordKey)) next.delete(wordKey);
-        else next.add(wordKey);
-        return next;
-      };
-      if (demo) {
-        setDemoMastered(updater);
-      } else {
-        setSavedMastered((prev) => {
-          const next = updater(prev);
-          saveMasteredSet(next);
-          return next;
-        });
-      }
-    },
-    [demo],
-  );
-
-  const totalSalahMastered = useMemo(() => PRAYER_DECK.reduce((total, surah) =>
-    total + countMasteredWords(surah.id, surah.coreWordCount ?? surah.wordCount, masteredSet), 0), [masteredSet]);
-
-  const overallSalahPercent = Math.round(
-    (totalSalahMastered / TOTAL_CORE_PRAYER_WORDS) * 100,
-  );
 
   return (
     <Ctx.Provider
@@ -668,11 +595,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         circleReaderKey,
         myName,
         setCircleMember,
-        masteredSet,
-        markMastered,
-        toggleMastered,
-        overallSalahPercent,
-        totalSalahMastered,
       }}
     >
       {children}

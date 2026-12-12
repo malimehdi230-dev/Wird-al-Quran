@@ -598,6 +598,7 @@ export function ReadScreen() {
             className="flex shrink-0 items-center gap-0.5 rounded-xl border border-cover-ink/25 p-0.5"
             role="group"
             aria-label="Reading layout"
+            data-tour-target="reader-layout"
           >
             {(["mushaf", "study"] as const).map((view) => (
               <button

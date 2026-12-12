@@ -97,6 +97,7 @@ export function SquadScreen() {
     completedParas,
     readingLog,
     todayKey,
+    startTour,
   } = useAppState();
   const queryClient = useQueryClient();
   const queryKey = getGetSquadQueryKey(squadCode);
@@ -513,14 +514,20 @@ export function SquadScreen() {
           <div className="mt-4 flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => openForm("create")}
+              onClick={() => {
+                openForm("create");
+                if (demo) startTour("circle-create");
+              }}
               className={primaryButton}
             >
               Create Circle <ArrowRight className="size-4" />
             </button>
             <button
               type="button"
-              onClick={() => openForm("join")}
+              onClick={() => {
+                openForm("join");
+                if (demo) startTour("circle-join");
+              }}
               className={quietButton}
             >
               Join with a code
@@ -602,6 +609,7 @@ export function SquadScreen() {
                 <button
                   type="button"
                   onClick={copyInvite}
+                  data-tour-target="circle-invite"
                   className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-wird-gold px-3 text-xs font-bold text-wird-gold-ink hover:bg-wird-gold/90"
                 >
                   <Link2 className="size-4" /> Copy invite
@@ -870,6 +878,7 @@ export function SquadScreen() {
                 maxLength={32}
                 value={circleName}
                 onChange={(event) => setCircleName(event.target.value)}
+                data-tour-target="circle-create-name"
                 className={cn(inputClass, "mt-1")}
                 placeholder="Fajr Circle"
               />
@@ -884,6 +893,7 @@ export function SquadScreen() {
                     event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""),
                   )
                 }
+                data-tour-target="circle-join-code"
                 className={cn(inputClass, "mt-1 font-mono")}
                 placeholder="Enter the shared code"
               />
@@ -896,6 +906,7 @@ export function SquadScreen() {
               maxLength={24}
               value={displayName}
               onChange={(event) => setDisplayName(event.target.value)}
+              data-tour-target="circle-join-name"
               className={cn(inputClass, "mt-1")}
               autoComplete="nickname"
             />
@@ -918,6 +929,7 @@ export function SquadScreen() {
               >
                 <SelectTrigger
                   id="circle-goal-mode"
+                  data-tour-target="circle-create-mode"
                   className="h-11 rounded-xl border-border bg-background shadow-none"
                 >
                   <SelectValue />
@@ -950,6 +962,9 @@ export function SquadScreen() {
           <button
             type="submit"
             disabled={pending}
+            data-tour-target={
+              form === "create" ? "circle-create-submit" : "circle-join-submit"
+            }
             className={cn(primaryButton, "w-full")}
           >
             {form === "create" ? "Create Circle" : "Join Circle"}

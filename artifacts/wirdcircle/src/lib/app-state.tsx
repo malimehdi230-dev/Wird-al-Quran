@@ -25,6 +25,13 @@ import {
 
 export type Theme = "light" | "dark";
 export type NavTab = "home" | "read" | "squad";
+export type TourName =
+  | "onboarding"
+  | "home"
+  | "read"
+  | "squad"
+  | "circle-create"
+  | "circle-join";
 
 type ReaderLocation = {
   mode: ReaderMode;
@@ -172,6 +179,37 @@ function normalizeProfileName(name: string) {
     .trimEnd();
 }
 
+const TOUR_SEEN_PREFIX = "wc-tour-seen:";
+
+function tourSeen(name: TourName) {
+  try {
+    return localStorage.getItem(`${TOUR_SEEN_PREFIX}${name}`) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function markTourSeen(name: TourName) {
+  try {
+    localStorage.setItem(`${TOUR_SEEN_PREFIX}${name}`, "1");
+  } catch {}
+}
+
+function clearDemoTourSeen() {
+  try {
+    for (const name of [
+      "onboarding",
+      "home",
+      "read",
+      "squad",
+      "circle-create",
+      "circle-join",
+    ] as const) {
+      localStorage.removeItem(`${TOUR_SEEN_PREFIX}${name}`);
+    }
+  } catch {}
+}
+
 interface AppState {
   profileName: string;
   setProfileName: (name: string) => void;
@@ -180,8 +218,9 @@ interface AppState {
   demo: boolean;
   toggleDemo: () => void;
   startJudgeDemo: () => void;
-  judgeTourOpen: boolean;
-  closeJudgeTour: () => void;
+  tour: TourName | null;
+  startTour: (name: TourName) => void;
+  closeTour: () => void;
   activeTab: NavTab;
   setActiveTab: (tab: NavTab) => void;
   goal: WirdGoal;
@@ -262,8 +301,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       localStorage.setItem("wc-profile-name", nextName);
     } catch {}
   };
-  const [judgeTourOpen, setJudgeTourOpen] = useState(
-    () => demo && localStorage.getItem("wc-judge-tour-v2-seen") !== "1",
+  const [tour, setTour] = useState<TourName | null>(() =>
+    demo && !tourSeen("onboarding") ? "onboarding" : null,
   );
   const [activeTab, setTab] = useState<NavTab>(tabFromUrl);
   const setActiveTab = useCallback((tab: NavTab) => {
@@ -515,6 +554,21 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     localStorage.setItem("wc-theme", theme);
   }, [theme]);
 
+  const startTour = useCallback(
+    (name: TourName) => {
+      if (!demo) return;
+      setTour(name);
+    },
+    [demo],
+  );
+
+  const closeTour = useCallback(() => {
+    setTour((current) => {
+      if (current) markTourSeen(current);
+      return null;
+    });
+  }, []);
+
   function startJudgeDemo() {
     setDemoGoal(DEFAULT_GOAL);
     setDemoProfileName("");
@@ -526,13 +580,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setDemoWirdLog({});
     setDemoPaused(false);
     setGoalSheetOpen(false);
-    setJudgeTourOpen(true);
+    clearDemoTourSeen();
+    setTour("onboarding");
     setDemo(true);
-  }
-
-  function closeJudgeTour() {
-    setJudgeTourOpen(false);
-    try { localStorage.setItem("wc-judge-tour-v2-seen", "1"); } catch {}
   }
 
   useEffect(() => {
@@ -570,14 +620,15 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         demo,
         toggleDemo: () => {
           if (demo) {
-            closeJudgeTour();
+            closeTour();
             setDemo(false);
           }
           else startJudgeDemo();
         },
         startJudgeDemo,
-        judgeTourOpen,
-        closeJudgeTour,
+        tour,
+        startTour,
+        closeTour,
         activeTab,
         setActiveTab,
         goal,

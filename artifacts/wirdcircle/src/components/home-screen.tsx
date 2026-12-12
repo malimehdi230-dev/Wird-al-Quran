@@ -74,6 +74,7 @@ export function HomeScreen() {
           <button
             type="button"
             onClick={() => setCalendarSheetOpen(true)}
+            data-tour-target="home-calendar"
             className="inline-flex min-h-9 items-center gap-2 rounded-full border border-cover-ink/25 px-3 text-xs font-medium hover:bg-white/10"
           >
             <CalendarDays
@@ -177,6 +178,7 @@ export function HomeScreen() {
       <button
         type="button"
         onClick={() => setCalendarSheetOpen(true)}
+        data-tour-target="home-streak"
         className="group flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-3.5 text-left hover:border-primary/35"
       >
         <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/8 text-primary">

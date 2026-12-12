@@ -45,6 +45,7 @@ export default function Home() {
     toggleDemo,
     activeTab,
     setActiveTab,
+    startTour,
     hijriDate,
     hijriShortDate,
     setGoalSheetOpen,
@@ -86,7 +87,10 @@ export default function Home() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    if (demo) startTour(item.id === "squad" ? "squad" : item.id);
+                  }}
                   data-testid={`nav-desktop-${item.id}`}
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
@@ -269,7 +273,10 @@ export default function Home() {
             <button
               key={item.id}
               type="button"
-              onClick={() => setActiveTab(item.id)}
+              onClick={() => {
+                setActiveTab(item.id);
+                if (demo) startTour(item.id === "squad" ? "squad" : item.id);
+              }}
               data-testid={`nav-mobile-${item.id}`}
               aria-current={isActive ? "page" : undefined}
               className={cn(

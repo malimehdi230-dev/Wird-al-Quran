@@ -199,6 +199,22 @@ export const companionTopics: readonly Topic[] = [
     verses: ["2:183", "2:184", "2:185"],
   },
   {
+    id: "cleanliness",
+    terms: [
+      "cleanliness",
+      "cleaniness",
+      "clean",
+      "taharat",
+      "taharah",
+      "purification",
+      "purity",
+      "purify",
+    ],
+    summary:
+      "The Quran emphasizes both physical and spiritual purity. It says Allah loves those who purify themselves, and it instructs believers to cleanse themselves before standing for prayer.",
+    verses: ["2:222", "9:108", "5:6"],
+  },
+  {
     id: "charity",
     terms: [
       "charity",
@@ -273,6 +289,20 @@ export const companionTopics: readonly Topic[] = [
     summary:
       "The Quran recounts Ibrahim’s search for truth, his challenge to idol worship, and how Allah protected him from the fire. It also describes his prayer for a righteous son and his role in raising the foundations of the Kaaba with Ismail.",
     verses: ["6:74", "21:51", "21:69", "37:99", "2:127"],
+  },
+  {
+    id: "nooh",
+    terms: [
+      "nooh",
+      "nuh",
+      "noah",
+      "story of nooh",
+      "story of nuh",
+      "story of noah",
+    ],
+    summary:
+      "The Quran recounts how Nuh called his people to worship Allah alone, built the ark under Allah’s guidance, and was saved with the believers while the flood overtook those who rejected his message.",
+    verses: ["71:1", "11:26", "11:44", "71:26"],
   },
   {
     id: "yusuf",

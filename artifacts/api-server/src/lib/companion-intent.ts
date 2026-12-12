@@ -178,9 +178,7 @@ export function companionIntent(
         : [];
     })
     .sort((a, b) => b.weight - a.weight);
-  const eligible =
-    QUESTION_WORDS.test(plain) ||
-    candidates.some(({ matches }) => matches.includes(plain));
+  const eligible = QUESTION_WORDS.test(plain) || candidates.length > 0;
   const localAnchor = experience === "salah" ? RECITATION_ANCHOR : QURAN_ANCHOR;
   if (
     eligible &&

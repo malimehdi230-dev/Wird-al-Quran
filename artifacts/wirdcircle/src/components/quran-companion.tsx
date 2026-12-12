@@ -29,6 +29,7 @@ interface Exchange {
 }
 
 const MAX_QUESTION = 360;
+let demoLookupPausedUntil = 0;
 const STARTERS = {
   focused: ["Show tafsir of this ayah", "Show me the translation of this ayah"],
   passage: ["What is this passage about?", "Show tafsir of this passage"],
@@ -221,6 +222,11 @@ export function QuranCompanion({
       { id, question: input, scope: questionScope, context, reply: demoReply },
     ]);
     setDraft("");
+    if (
+      demoReply &&
+      (demoReply.catalogAnswer || Date.now() < demoLookupPausedUntil)
+    )
+      return;
     const controller = new AbortController();
     request.current = controller;
     setPending(true);
@@ -270,14 +276,16 @@ export function QuranCompanion({
           response.headers.get("Retry-After") ?? limit.retryAfter,
         );
         const current = Date.now();
-        setNow(current);
-        setCooldownUntil(
+        const retryAt =
           current +
-            (Number.isFinite(retry) && retry > 0
-              ? Math.min(retry, 86_400)
-              : 60) *
-              1_000,
-        );
+          (Number.isFinite(retry) && retry > 0 ? Math.min(retry, 86_400) : 60) *
+            1_000;
+        if (demoReply) {
+          demoLookupPausedUntil = retryAt;
+          return;
+        }
+        setNow(current);
+        setCooldownUntil(retryAt);
         settle(limit.error || "The Companion has reached its message limit.");
         return;
       }
@@ -290,7 +298,12 @@ export function QuranCompanion({
         );
         return;
       }
-      resolve({ reply: data });
+      resolve({
+        reply:
+          demoReply?.kind === "answer" && data.kind !== "answer"
+            ? demoReply
+            : data,
+      });
     } catch {
       if (!controller.signal.aborted)
         settle(

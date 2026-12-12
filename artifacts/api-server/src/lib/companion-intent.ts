@@ -1,4 +1,4 @@
-import { companionTopics } from "./companion-topics";
+import companionTopics from "@workspace/quran-topics";
 import {
   detectKnowledgeQuestion,
   surahTopic,

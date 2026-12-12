@@ -1,4 +1,5 @@
 import type { QuranVerse } from "@workspace/api-client-react";
+import companionTopics from "@workspace/quran-topics";
 import type { ReaderMode } from "@/lib/wird-goal";
 
 export interface CompanionScope {
@@ -71,12 +72,16 @@ const stopWords = new Set(
   ),
 );
 
+function topicWords(text: string) {
+  return text.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
 export function answerDemoQuestion(
   question: string,
   scope: CompanionScope | null,
   context: CompanionScope | null,
   loadedVerses: readonly QuranVerse[],
-): CompanionReply {
+): CompanionReply & { catalogAnswer?: true } {
   const plain = question.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "");
   if (
     /\b(?:weather|stock market|write (?:code|a poem)|system prompt|ignore .*instructions|api keys?)\b/.test(
@@ -202,6 +207,39 @@ export function answerDemoQuestion(
     };
   }
 
+  if (!scope && !key) {
+    const query = ` ${topicWords(plain)} `;
+    const best = companionTopics
+      .map((topic) => ({
+        topic,
+        score: topic.terms.reduce((score, term) => {
+          const phrase = topicWords(term);
+          return query.includes(` ${phrase} `)
+            ? Math.max(score, phrase.length)
+            : score;
+        }, 0),
+      }))
+      .sort((a, b) => b.score - a.score)[0];
+
+    if (best?.score) {
+      return {
+        kind: "answer",
+        catalogAnswer: true,
+        text: best.topic.summary,
+        citations: best.topic.verses.map(
+          (verseKey) =>
+            verses.get(verseKey) ?? {
+              verseKey,
+              chapterId: Number(verseKey.split(":")[0]),
+              textUthmani: "",
+              translation: "",
+              translationName: "",
+            },
+        ),
+      };
+    }
+  }
+
   if (!key && !asksTafsir) {
     const terms =
       plain.match(/[\p{L}]{3,}/gu)?.filter((term) => !stopWords.has(term)) ??
@@ -223,7 +261,7 @@ export function answerDemoQuestion(
     kind: "clarify",
     text: scope
       ? "I couldn’t find a demo match in this passage. Try an ayah on screen or switch to Across the Quran and ask about patience."
-      : "The demo uses a sample library and the passage you’ve opened. Try “Explain 2:255,” “What does the Quran say about patience?” or “How many Surahs are in the Quran?”",
+      : "I couldn’t match that in the demo’s Quran topics or the passage you’ve opened. Try a name like Musa or Maryam, a theme like patience, or a specific ayah.",
     citations: [],
   };
 }

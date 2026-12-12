@@ -197,7 +197,10 @@ export function QuranCompanion({
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
     if (!wait) return;
-    const tick = window.setTimeout(() => setNow(Date.now()), 1_000);
+    const tick = window.setTimeout(
+      () => setNow(Date.now()),
+      wait > 60 ? Math.min(60, wait - 60) * 1_000 : 1_000,
+    );
     return () => window.clearTimeout(tick);
   }, [now, wait]);
 
@@ -264,7 +267,13 @@ export function QuranCompanion({
         }),
       });
       if (response.status === 429) {
-        const retry = Number(response.headers.get("Retry-After"));
+        const limit = (await response.json().catch(() => ({}))) as {
+          error?: string;
+          retryAfter?: number;
+        };
+        const retry = Number(
+          response.headers.get("Retry-After") ?? limit.retryAfter,
+        );
         const current = Date.now();
         setNow(current);
         setCooldownUntil(
@@ -275,8 +284,7 @@ export function QuranCompanion({
               1_000,
         );
         resolve({
-          error:
-            "The message limit has been reached. Your question is here when you’re ready to retry.",
+          error: limit.error || "The Companion has reached its message limit.",
         });
         return;
       }
@@ -512,9 +520,11 @@ export function QuranCompanion({
         </div>
         <p className="mt-2 px-1 text-xs text-muted-foreground">
           {wait > 0
-            ? wait > 60
-              ? `Try again in about ${Math.ceil(wait / 60)} min.`
-              : `Try again in ${wait}s.`
+            ? wait >= 3_600
+              ? `Try again ${new Intl.DateTimeFormat(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }).format(cooldownUntil)}.`
+              : wait > 60
+                ? `Try again in about ${Math.ceil(wait / 60)} min.`
+                : `Try again in ${wait}s.`
             : "Quran sources provided by Quran Foundation."}
         </p>
       </form>

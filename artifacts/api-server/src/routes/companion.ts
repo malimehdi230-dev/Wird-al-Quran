@@ -43,12 +43,20 @@ router.post(
       return;
     }
     try {
-      const wait = await takeCompanionRequest(req);
-      if (wait) {
-        res.setHeader("Retry-After", String(wait));
+      const limit = await takeCompanionRequest(req);
+      if (limit) {
+        res.setHeader("Retry-After", String(limit.seconds));
+        const error =
+          limit.scope === "network"
+            ? limit.period === "day"
+              ? "This network has reached its daily Companion message limit."
+              : "Too many Companion messages from this network in a short time."
+            : limit.period === "day"
+              ? "The Companion has reached its daily message limit across the app."
+              : "The Companion is busy right now.";
         res.status(429).json({
-          error:
-            "The companion has reached its message limit. Please try again later.",
+          error,
+          retryAfter: limit.seconds,
         });
         return;
       }

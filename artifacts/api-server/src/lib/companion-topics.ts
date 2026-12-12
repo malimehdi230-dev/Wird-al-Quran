@@ -318,4 +318,70 @@ export const companionTopics: readonly Topic[] = [
       "Surah Yusuf describes the Quran as having been revealed in Arabic so its audience could understand it.",
     verses: ["12:2"],
   },
+  {
+    id: "honesty",
+    terms: [
+      "honesty",
+      "truthfulness",
+      "be truthful",
+      "telling the truth",
+      "honest",
+      "speaking the truth",
+    ],
+    summary:
+      "The Quran calls believers to speak truthfully and to keep company with people who are truthful.",
+    verses: ["33:70", "9:119"],
+  },
+  {
+    id: "dua",
+    terms: ["dua", "duaa", "supplication", "call on allah", "ask allah"],
+    summary:
+      "The Quran says Allah is near and responds to the person who calls on Him. It encourages people to turn to Him in supplication.",
+    verses: ["2:186", "40:60"],
+  },
+  {
+    id: "neighbours",
+    terms: [
+      "neighbours",
+      "neighbors",
+      "neighbour",
+      "neighbor",
+      "kind to others",
+    ],
+    summary:
+      "The Quran calls for kindness to parents, relatives, orphans, and people in need. It also specifically mentions neighbors, both near and distant.",
+    verses: ["4:36"],
+  },
+  {
+    id: "resurrection",
+    terms: [
+      "resurrection",
+      "life after death",
+      "rise again",
+      "raised after death",
+      "bring the dead back",
+    ],
+    summary:
+      "The Quran answers doubts about resurrection by pointing to Allah’s power to create life in the first place. The One who first gave life can give it again.",
+    verses: ["36:78", "36:79"],
+  },
+  {
+    id: "marriage",
+    terms: ["marriage", "married life", "husband and wife", "spouses"],
+    summary:
+      "The Quran describes tranquility, affection, and mercy between spouses as signs of Allah. It also instructs people to live with their spouses in kindness.",
+    verses: ["30:21", "4:19"],
+  },
+  {
+    id: "quran-preservation",
+    terms: [
+      "preserved",
+      "preservation",
+      "protect the quran",
+      "changed over time",
+    ],
+    summary:
+      "Surah Al-Hijr says Allah sent down the Reminder and will preserve it.",
+    verses: ["15:9"],
+  },
 ];

@@ -1,4 +1,9 @@
 import { companionTopics, salahSurahs, salahTopics } from "./companion-topics";
+import {
+  detectKnowledgeQuestion,
+  surahTopic,
+  wordsOnly,
+} from "./companion-knowledge";
 
 export const companionLimits = { surah: 114, para: 30, ruku: 558, page: 604 };
 export type CompanionMode = keyof typeof companionLimits;
@@ -76,15 +81,6 @@ export function parseCompanionRequest(body: unknown): CompanionRequest | null {
   return { question, scope, experience };
 }
 
-export function wordsOnly(value: string) {
-  return value
-    .normalize("NFKD")
-    .toLowerCase()
-    .replace(/\p{M}/gu, "")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-}
-
 const QUESTION_WORDS =
   /^(?:(?:please )?(?:what|which|where|when|why|who|how|can|does|do|is|explain|show|tell|find|give|translate|meaning|summari[sz]e|verses|ayats?|help|i want|i d like|in the quran)\b)/;
 const PASSAGE_SUBJECT =
@@ -94,8 +90,6 @@ const THIS_PASSAGE = new RegExp(
 );
 const REF_REQUEST =
   /^(?:(?:please )?(?:(?:explain|translate|show(?: me)?|give me|read)(?: the (?:meaning|translation) of)?|what (?:does|is)(?: the (?:meaning|translation) of)?|what about|meaning of|translation of) )?(?:(?:ayah|verse) )?(\d{1,3}(?::\d{1,3})?)(?: mean| say)?$/;
-const META =
-  /^(?:how many (?:ayats?|verses|chapters|surahs) (?:are (?:there )?in|does)|where was|what (?:does the name|is the name of)|tell me about surah|when was)\b/;
 const STOP_WORDS = new Set(
   "a about all and any are as at aya ayah ayahs be bring by can could current did do does explain find for from get give god had has have he here how i in into is it its let like me meaning means need of on one only or our page para passage please quran recite relate ruku said say says see should show some speaks surah tell than that the their them there these they this to translation us verse verses was were what when whenever where which who why will with word words would you your".split(
     " ",
@@ -153,13 +147,16 @@ export function companionIntent(
     }
     return { kind: "clarify" } as const;
   }
+  const knowledge = detectKnowledgeQuestion(plain, scope);
+  if (knowledge) return knowledge;
   if (scope && THIS_PASSAGE.test(plain)) {
     return {
       kind: "passage",
       explain: /\b(?:explain|meaning|mean|understand)\b/.test(plain),
     } as const;
   }
-  const padded = " " + plain + " ";
+  const topic = surahTopic(plain);
+  const padded = " " + (topic?.subject ?? plain) + " ";
   const candidates = (experience === "salah" ? salahTopics : companionTopics)
     .flatMap((topic) => {
       const matches = topic.terms.filter((term) =>
@@ -179,26 +176,36 @@ export function companionIntent(
         : [];
     })
     .sort((a, b) => b.weight - a.weight);
-  if (
-    META.test(plain) &&
-    !candidates.some(({ topic }) => topic.id === "revelation")
-  ) {
-    if (experience === "salah" && (!scope || !RECITATION_ANCHOR.test(plain))) {
-      return { kind: "redirect" } as const;
-    }
-    return { kind: "metadata", plain } as const;
-  }
   const eligible =
     QUESTION_WORDS.test(plain) ||
     candidates.some(({ matches }) => matches.includes(plain));
   const localAnchor = experience === "salah" ? RECITATION_ANCHOR : QURAN_ANCHOR;
-  if (!eligible || (!candidates.length && (!scope || !localAnchor.test(plain))))
+  if (
+    eligible &&
+    experience === "read" &&
+    !scope &&
+    !candidates.length &&
+    !topic?.name &&
+    QURAN_ANCHOR.test(plain)
+  ) {
+    return { kind: "unsupported" } as const;
+  }
+  if (
+    !eligible ||
+    (!topic?.name && !candidates.length && (!scope || !localAnchor.test(plain)))
+  )
     return { kind: "redirect" } as const;
-  const terms = questionTerms(question);
+  const terms = questionTerms(topic?.subject ?? question);
   if (!terms.length && !candidates.length) return { kind: "clarify" } as const;
   const searchPrayerTopics =
     experience === "salah" &&
     candidates.length > 0 &&
     !RECITATION_ANCHOR.test(plain);
-  return { kind: "search", terms, candidates, searchPrayerTopics } as const;
+  return {
+    kind: "search",
+    terms,
+    candidates,
+    searchPrayerTopics,
+    surahName: topic?.name,
+  } as const;
 }

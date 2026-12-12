@@ -824,18 +824,35 @@ export interface NormalizedSurahContext {
   source: string;
 }
 
+function getQuranChapterInfo(chapterId: number) {
+  return qfFetch<{
+    chapter_info?: { short_text?: string; text?: string; source?: string } | null;
+  }>(`/chapters/${chapterId}/info?language=en`);
+}
+
+export async function getQuranCompanionSurahInfo(chapterId: number) {
+  const info = (await getQuranChapterInfo(chapterId)).chapter_info;
+  if (!info) return null;
+
+  const longText = info.text ?? "";
+  const headings = [...longText.matchAll(/<h([1-6])\b[^>]*>(.*?)<\/h\1>/gis)];
+  const themeIndex = headings.findIndex((heading) =>
+    /\b(?:theme|themes|purpose|subject matter|main topics)\b/i.test(stripHtmlToPlainText(heading[2])),
+  );
+  const theme = headings[themeIndex];
+  const themeText = theme
+    ? longText.slice(theme.index + theme[0].length, headings[themeIndex + 1]?.index)
+    : "";
+  const text = summarizeToTwoSentences(themeText || info.short_text || longText, 420);
+  return text ? { text, source: info.source?.trim() || "Quran Foundation Surah information" } : null;
+}
+
 export async function getSurahContextCard(
   chapterId: number,
 ): Promise<NormalizedSurahContext> {
   const [chapterData, infoData] = await Promise.all([
     qfFetch<{ chapter: RawChapter }>(`/chapters/${chapterId}?language=en`),
-    qfFetch<{
-      chapter_info?: {
-        short_text?: string;
-        text?: string;
-        source?: string;
-      };
-    }>(`/chapters/${chapterId}/info?language=en`).catch(() => ({
+    getQuranChapterInfo(chapterId).catch(() => ({
       chapter_info: undefined,
     })),
   ]);

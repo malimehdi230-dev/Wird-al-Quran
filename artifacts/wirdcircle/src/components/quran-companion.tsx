@@ -29,6 +29,7 @@ interface Citation {
 interface Reply {
   kind: "answer" | "redirect" | "clarify";
   text: string;
+  source?: string;
   citations: Citation[];
   tafsir?: { text: string; source: string; verseKey: string };
 }
@@ -44,7 +45,7 @@ interface Exchange {
 const MAX_QUESTION = 360;
 const STARTERS = {
   focused: ["Explain this ayah", "Show me the translation of this ayah"],
-  passage: ["What is this passage about?", "Which ayat talk about guidance?"],
+  passage: ["What is this passage about?", "What does it say about guidance?"],
   salahRecitation: ["What is this Surah about?", "Explain ayah 1"],
   salahPrayer: [
     "What does the Quran say about wudu?",
@@ -68,26 +69,12 @@ function Sources({
   if (!reply.citations.length) return null;
   return (
     <div className="mt-3 space-y-2">
-      <div aria-label="Ayah references" className="flex flex-wrap gap-1.5">
-        {reply.citations.map((citation) => (
-          <button
-            key={citation.verseKey}
-            type="button"
-            onClick={() => onCitation(citation)}
-            aria-label={`Jump to ayah ${citation.verseKey}`}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-primary/20 bg-card px-3 font-mono text-xs font-semibold text-primary hover:bg-muted"
-          >
-            {citation.verseKey}{" "}
-            <ArrowRight className="size-3" aria-hidden="true" />
-          </button>
-        ))}
-      </div>
       <details className="group rounded-xl border border-border bg-card text-foreground">
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm font-medium text-primary [&::-webkit-details-marker]:hidden">
           <BookOpen className="size-4" aria-hidden="true" />
           {reply.citations.length === 1
-            ? "Read the ayah"
-            : `Read ${reply.citations.length} cited ayat`}
+            ? `Ayah ${reply.citations[0].verseKey}`
+            : `Ayah references (${reply.citations.length})`}
           <ArrowRight
             className="ml-auto size-4 transition-transform group-open:rotate-90"
             aria-hidden="true"
@@ -302,7 +289,7 @@ export function QuranCompanion({
       description={
         isSalah
           ? "Quranic guidance on prayer and recitation."
-          : "Answers with ayah references."
+          : "Ask about a Surah, a passage, or the Quran."
       }
       tall
       testId={`quran-companion-${source}`}
@@ -412,7 +399,12 @@ export function QuranCompanion({
             <div className="mr-auto w-fit max-w-[96%] rounded-2xl rounded-bl-md border border-border bg-card px-3.5 py-3 text-sm leading-relaxed">
               {exchange.reply ? (
                 <>
-                  <p>{exchange.reply.text}</p>
+                  <p dir="auto">{exchange.reply.text}</p>
+                  {exchange.reply.source && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {exchange.reply.source}
+                    </p>
+                  )}
                   <Sources reply={exchange.reply} onCitation={onCitation} />
                 </>
               ) : exchange.error ? (

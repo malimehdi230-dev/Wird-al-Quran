@@ -1,12 +1,16 @@
 import { chooseCompanionTopic } from "./companion-gemini";
 import {
   companionIntent,
-  wordsOnly,
   type CompanionExperience,
   type CompanionScope,
 } from "./companion-intent";
 import {
-  getQuranChapters,
+  answerKnowledge,
+  getNamedCompanionSurah,
+  wordsOnly,
+} from "./companion-knowledge";
+import { salahSurahs } from "./companion-topics";
+import {
   getQuranCompanionPassagePage,
   getQuranCompanionVerse,
   QuranApiError,
@@ -27,6 +31,7 @@ function cite(verse: NormalizedVerse) {
 interface Reply {
   kind: "answer" | "redirect" | "clarify";
   text: string;
+  source?: string;
   citations: ReturnType<typeof cite>[];
   tafsir?: QuranCompanionTafsir;
 }
@@ -51,19 +56,6 @@ const passageCache = new Map<
   { expires: number; verses: Promise<NormalizedVerse[]> }
 >();
 const CACHE_DURATION = 5 * 60_000;
-let chaptersCache:
-  { expires: number; result: ReturnType<typeof getQuranChapters> } | undefined;
-
-function getChapters() {
-  if (chaptersCache && chaptersCache.expires > Date.now())
-    return chaptersCache.result;
-  const result = getQuranChapters().catch((error) => {
-    if (chaptersCache?.result === result) chaptersCache = undefined;
-    throw error;
-  });
-  chaptersCache = { expires: Date.now() + CACHE_DURATION, result };
-  return result;
-}
 
 function getPassage(scope: CompanionScope) {
   const key = scope.mode + ":" + scope.number;
@@ -131,93 +123,22 @@ function verseReply(
   const { tafsir } = verse;
   return {
     kind: "answer",
-    text: tafsir
-      ? "Here is the ayah and an excerpt from its tafsir."
-      : "Here is the ayah with its English translation.",
+    text: verse.translation || verse.textUthmani,
+    source: verse.translation ? verse.translationName : "Quran Foundation",
     citations: [cite(verse)],
     ...(tafsir && { tafsir }),
   };
 }
 
-async function metadata(
-  plain: string,
-  scope: CompanionScope | null,
-  experience: CompanionExperience,
-): Promise<Reply> {
-  if (!/\b(?:quran|surah|surahs|ayats?|verses|chapters)\b/.test(plain))
-    return REDIRECT;
-  if (/^when was\b/.test(plain)) {
-    return clarify(
-      "Try asking where a Surah was revealed or what its name means.",
-    );
-  }
-  const { chapters } = await getChapters();
-  if (
-    /^how many (?:surahs|chapters) are (?:there )?in (?:the )?quran$/.test(
-      plain,
-    )
-  ) {
-    if (chapters.length !== 114)
-      return clarify("The full Surah index is unavailable right now.");
-    return {
-      kind: "answer",
-      text: "The Quran has " + chapters.length + " Surahs.",
-      citations: [],
-    };
-  }
-  const chapterId = plain.match(/\bsurah (\d{1,3})\b/)?.[1];
-  const requested =
-    chapters.find((chapter) => String(chapter.id) === chapterId) ??
-    chapters.find((chapter) =>
-      [chapter.nameSimple, chapter.nameComplex].some((name) =>
-        (" " + plain + " ").includes(" surah " + wordsOnly(name) + " "),
-      ),
-    );
-  const chapter =
-    requested ??
-    (scope?.mode === "surah" && /\b(?:this|current) surah\b/.test(plain)
-      ? chapters.find(({ id }) => id === scope.number)
-      : undefined);
-  if (!chapter)
-    return clarify(
-      "Please include the Surah’s name or number, such as Surah 1.",
-    );
-  if (experience === "salah" && chapter.id !== scope?.number)
-    return SALAH_REDIRECT;
-  const opener = await getVerse(chapter.id + ":1");
-  return {
-    kind: "answer",
-    text: `Surah ${chapter.nameSimple} (${chapter.id}) has ${chapter.versesCount} ayat. Its name means “${chapter.translatedName}.” The Quran Foundation classifies it as ${chapter.revelationPlace === "makkah" ? "Meccan" : chapter.revelationPlace === "madinah" ? "Medinan" : chapter.revelationPlace}.`,
-    citations: opener ? [cite(opener)] : [],
-  };
-}
-
 const NO_MATCH =
   "I couldn’t find a clear match in this passage. Try a specific ayah reference or switch to Across the Quran for a broader topic.";
-
-const SHORT_SURAH_OVERVIEWS: Record<number, { text: string; ayat: number[] }> =
-  {
-    1: {
-      text: "Al-Fatihah begins with praise of Allah. It turns to worship and asking Him for help, then asks for guidance to the straight path.",
-      ayat: [2, 5, 6],
-    },
-    108: {
-      text: "Al-Kawthar opens with a gift of abundance, then calls for prayer and sacrifice to Allah.",
-      ayat: [1, 2],
-    },
-    112: {
-      text: "Al-Ikhlas affirms that Allah is One, self-sufficient, and without any equal.",
-      ayat: [1, 2, 3, 4],
-    },
-    113: {
-      text: "Al-Falaq seeks refuge in the Lord of daybreak from harms including darkness and envy.",
-      ayat: [1, 2, 3, 5],
-    },
-    114: {
-      text: "An-Nas seeks refuge in Allah, the Lord and God of humanity, from the whispers that enter people’s hearts.",
-      ayat: [1, 3, 4, 5],
-    },
-  };
+const RELATED_TERMS: Record<string, readonly string[]> = {
+  guidance: ["guide", "guided", "guides"],
+  fasting: ["fast", "fasts"],
+  patience: ["patient", "steadfast"],
+  forgiveness: ["forgive", "forgiven"],
+  gratitude: ["grateful", "thankful", "thanks"],
+};
 
 export async function answerCompanion(
   question: string,
@@ -228,14 +149,22 @@ export async function answerCompanion(
   const redirect = isSalah ? SALAH_REDIRECT : REDIRECT;
   const intent = companionIntent(question, scope, experience);
   if (intent.kind === "redirect") return redirect;
+  if (intent.kind === "unsupported")
+    return clarify(
+      "I couldn’t find a clear answer to that Quran question. Try naming the Surah or asking about one part of the question.",
+    );
   if (intent.kind === "clarify")
     return clarify(
       isSalah
         ? "Try an ayah from your recitation, like 1:6, or a question about prayer."
         : "Please name an ayah, like 1:6, or ask about a Quranic topic.",
     );
-  if (intent.kind === "metadata")
-    return metadata(intent.plain, scope, experience);
+  if (intent.kind === "quran-fact" || intent.kind === "surah-fact") {
+    const answer = await answerKnowledge(intent, isSalah);
+    if ("salahRedirect" in answer) return SALAH_REDIRECT;
+    if ("clarify" in answer) return clarify(answer.clarify);
+    return { kind: "answer", ...answer, citations: [] };
+  }
   if (intent.kind === "verse") {
     const verse = await getVerse(intent.key, intent.explain);
     if (!verse)
@@ -259,6 +188,15 @@ export async function answerCompanion(
         "I couldn’t find that ayah in this passage. Try an ayah reference like 1:6.",
       );
     }
+    if (scope.mode === "surah" && intent.explain) {
+      const answer = await answerKnowledge(
+        { kind: "surah-fact", fact: "overview", chapterId: scope.number },
+        isSalah,
+      );
+      if ("clarify" in answer) return clarify(answer.clarify);
+      if ("salahRedirect" in answer) return SALAH_REDIRECT;
+      return { kind: "answer", ...answer, citations: [] };
+    }
     const { verses } = await getQuranCompanionPassagePage(
       scope.mode,
       scope.number,
@@ -266,45 +204,45 @@ export async function answerCompanion(
     );
     if (!verses.length)
       return clarify("I couldn’t find any ayat for this passage.");
-    const overview =
-      scope.mode === "surah" ? SHORT_SURAH_OVERVIEWS[scope.number] : undefined;
-    if (overview) {
-      const sources = verses.filter((verse) =>
-        overview.ayat.includes(verse.verseNumber),
-      );
-      if (sources.length === overview.ayat.length) {
-        return {
-          kind: "answer",
-          text: overview.text,
-          citations: sources.map(cite),
-        };
-      }
-    }
+    const opening = verses[0];
     return {
       kind: "answer",
-      text: "Here are the opening ayat with their English translations. Ask about a specific ayah to explore it further.",
+      text: opening.translation || opening.textUthmani,
+      source: opening.translation
+        ? opening.translationName
+        : "Quran Foundation",
       citations: verses.slice(0, 3).map(cite),
     };
   }
   if (intent.kind !== "search") return redirect;
-  if (!scope || intent.searchPrayerTopics) {
+  let searchScope = scope;
+  if (intent.surahName) {
+    const chapter = await getNamedCompanionSurah(intent.surahName);
+    if (!chapter)
+      return clarify(
+        "I couldn’t match that Surah. Try its name or number, like Al-Fatihah or Surah 1.",
+      );
+    if (isSalah && !salahSurahs.has(chapter.id)) return SALAH_REDIRECT;
+    searchScope = { mode: "surah", number: chapter.id };
+  }
+  if (!searchScope || (intent.searchPrayerTopics && !intent.surahName)) {
     const topic = await chooseCompanionTopic(intent.candidates);
     if (!topic) return redirect;
-    const verses = await Promise.all(topic.verses.map((key) => getVerse(key)));
+    const verses = await Promise.all(
+      topic.verses.map((key) => getVerse(key).catch(() => null)),
+    );
     const citations = verses.filter((verse) => verse !== null).map(cite);
-    if (citations.length !== topic.verses.length)
-      return clarify(
-        "I couldn’t retrieve all the ayat for that topic. Try a specific ayah reference.",
-      );
     return { kind: "answer", text: topic.summary, citations };
   }
 
-  const focusedVerse = scope.focus ? await getVerse(scope.focus) : null;
-  const verses = scope.focus
-    ? focusedVerse && withinScope(focusedVerse, scope)
+  const focusedVerse = searchScope.focus
+    ? await getVerse(searchScope.focus)
+    : null;
+  const verses = searchScope.focus
+    ? focusedVerse && withinScope(focusedVerse, searchScope)
       ? [focusedVerse]
       : []
-    : await getPassage(scope);
+    : await getPassage(searchScope);
   const known = new Set(intent.candidates.flatMap(({ topic }) => topic.verses));
   const localTopic = intent.candidates.find(({ topic }) =>
     topic.verses.every((key) => verses.some((verse) => verse.verseKey === key)),
@@ -322,13 +260,17 @@ export async function answerCompanion(
     .map((verse) => {
       const tokens = new Set(wordsOnly(verse.translation).split(" "));
       const overlap = intent.terms.filter((term) => {
-        if (tokens.has(term)) return true;
+        if (
+          tokens.has(term) ||
+          RELATED_TERMS[term]?.some((related) => tokens.has(related))
+        )
+          return true;
         const variant = term.endsWith("s") ? term.slice(0, -1) : term + "s";
         return term.length >= 4 && tokens.has(variant);
       }).length;
       return { verse, score: (known.has(verse.verseKey) ? 10 : 0) + overlap };
     })
-    .filter(({ score }) => score > 0)
+    .filter(({ verse, score }) => score > 0 && verse.translation)
     .sort((a, b) => b.score - a.score);
 
   if (!ranked.length) {
@@ -338,9 +280,11 @@ export async function answerCompanion(
         : NO_MATCH,
     );
   }
+  const best = ranked[0].verse;
   return {
     kind: "answer",
-    text: "These ayat may help you explore that question in this passage. Open a reference to read it in context.",
-    citations: ranked.slice(0, 3).map(({ verse }) => cite(verse)),
+    text: best.translation,
+    source: best.translationName,
+    citations: ranked.slice(0, 2).map(({ verse }) => cite(verse)),
   };
 }

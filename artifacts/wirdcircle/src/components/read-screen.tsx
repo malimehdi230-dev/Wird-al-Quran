@@ -765,6 +765,7 @@ export function ReadScreen() {
           )}
           {verses.length > 0 && (
             <div
+              data-tour-target="reader-audio"
               className={cn(
                 "flex items-center justify-end gap-1.5 pb-1",
                 layout === "study" &&

@@ -40,7 +40,11 @@ export function CircleMembers({
       className="rounded-2xl border border-border bg-card p-3.5"
     >
       <div className="flex items-center justify-between gap-2">
-        <h2 id="circle-member-progress" className="font-display text-2xl">
+        <h2
+          id="circle-member-progress"
+          data-tour-target="circle-members"
+          className="font-display text-2xl"
+        >
           Member progress
         </h2>
         {onRefresh && (
@@ -139,7 +143,8 @@ export function CircleMembers({
                                   ? completedById === member.id
                                     ? "Complete"
                                     : "Covered by " +
-                                      (names.get(completedById) ?? "a former member")
+                                      (names.get(completedById) ??
+                                        "a former member")
                                   : versesRead && verseCount
                                     ? `${versesRead} / ${verseCount} ayat read`
                                     : "Not started"}

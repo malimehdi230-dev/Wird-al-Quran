@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowRight,
   BookOpen,
@@ -29,6 +29,7 @@ import {
 } from "@/components/circle-management";
 import { CircleMembers } from "@/components/circle-members";
 import { GoalPicker } from "@/components/goal-picker";
+import { JudgeTour } from "@/components/judge-tour";
 import {
   Select,
   SelectContent,
@@ -98,6 +99,8 @@ export function SquadScreen() {
     readingLog,
     todayKey,
     startTour,
+    closeTour,
+    tour,
   } = useAppState();
   const queryClient = useQueryClient();
   const queryKey = getGetSquadQueryKey(squadCode);
@@ -116,6 +119,15 @@ export function SquadScreen() {
   const cover = useCoverFriendRuku();
   const manage = useManageCircle();
   const [form, setForm] = useState<"create" | "join" | null>(null);
+  const formGuide =
+    form === "create"
+      ? "circle-create"
+      : form === "join"
+        ? "circle-join"
+        : null;
+  useEffect(() => {
+    if (demo && formGuide) startTour(formGuide);
+  }, [demo, formGuide, startTour]);
   const [circleName, setCircleName] = useState("");
   const [displayName, setDisplayName] = useState(myName);
   const [joinCode, setJoinCode] = useState(squadCode);
@@ -514,20 +526,16 @@ export function SquadScreen() {
           <div className="mt-4 flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => {
-                openForm("create");
-                if (demo) startTour("circle-create");
-              }}
+              onClick={() => openForm("create")}
+              data-tour-target="circle-open-create"
               className={primaryButton}
             >
               Create Circle <ArrowRight className="size-4" />
             </button>
             <button
               type="button"
-              onClick={() => {
-                openForm("join");
-                if (demo) startTour("circle-join");
-              }}
+              onClick={() => openForm("join")}
+              data-tour-target="circle-open-join"
               className={quietButton}
             >
               Join with a code
@@ -559,6 +567,7 @@ export function SquadScreen() {
                     type="button"
                     onClick={() => setManagementOpen(true)}
                     aria-label="Circle settings"
+                    data-tour-target="circle-settings"
                     className="flex min-h-11 items-center gap-1.5 rounded-xl border border-white/25 px-2.5 text-xs font-semibold hover:bg-white/10"
                   >
                     <Settings2 className="size-4" aria-hidden="true" /> Settings
@@ -776,7 +785,12 @@ export function SquadScreen() {
             </section>
           ) : (
             <section className={panel}>
-              <h2 className="font-display text-2xl">Today’s shared reading</h2>
+              <h2
+                data-tour-target="circle-shared-goal"
+                className="font-display text-2xl"
+              >
+                Today’s shared reading
+              </h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 {goalLabel(effectiveGoal)} per member
               </p>
@@ -861,7 +875,10 @@ export function SquadScreen() {
       <AppSheet
         open={!!form}
         onOpenChange={(open) => {
-          if (!open) setForm(null);
+          if (!open) {
+            if (formGuide && tour === formGuide) closeTour();
+            setForm(null);
+          }
         }}
         title={form === "join" ? "Join a Circle" : "Create a Circle"}
       >
@@ -970,6 +987,7 @@ export function SquadScreen() {
             {form === "create" ? "Create Circle" : "Join Circle"}
           </button>
         </form>
+        {formGuide && tour === formGuide && <JudgeTour />}
       </AppSheet>
       <StoryCardModal
         open={shareOpen}

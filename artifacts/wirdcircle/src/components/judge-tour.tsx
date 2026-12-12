@@ -1,17 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowLeft, ArrowRight, BookOpen, Check } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { GoalPicker } from "@/components/goal-picker";
 import {
   PROFILE_NAME_LIMIT,
   useAppState,
-  type NavTab,
   type TourName,
 } from "@/lib/app-state";
 import { cn } from "@/lib/utils";
 
 interface Step {
-  tab?: NavTab;
   target?: string;
   fallbackTarget?: string;
   title: string;
@@ -19,73 +17,37 @@ interface Step {
 }
 
 const TOURS: Record<TourName, Step[]> = {
-  onboarding: [
+  home: [
     {
       title: "Set up your daily Wird",
       description:
-        "Set the name that appears on your sample milestone cards and choose what you want to read each day.",
+        "Add a name for your sample milestone cards and choose how much Quran to read each day.",
     },
     {
-      tab: "read",
-      target: "reader-browse",
-      title: "Find a passage",
+      target: "home-progress",
+      title: "Your daily reading goal",
       description:
-        "Browse by Surah, Para, Ruku, or page. The demo starts in Al-Fatihah so you can try a short reading session.",
+        "See what you’ve read today and how much is left. Start reading here or open Preferences to change your goal.",
     },
     {
-      tab: "read",
-      target: "reader-mark",
-      fallbackTarget: "reader-progress",
-      title: "Log your reading",
-      description:
-        "Use Mark shown ayahs read at the end of the passage, or open an ayah’s menu to mark up to that point. Your progress counts toward the goal you chose.",
-    },
-    {
-      tab: "read",
-      target: "reader-companion",
-      title: "Ask the Quran Companion",
-      description:
-        "Try a question about Al-Fatihah or switch to Across the Quran and ask about patience. Tap an ayah reference to jump to it.",
-    },
-    {
-      tab: "squad",
-      target: "circle-progress",
-      title: "Read together in a Circle",
-      description:
-        "See your Circle’s progress and copy the invite to bring others in. Open Settings to leave the Circle or manage it as host.",
-    },
-    {
-      tab: "squad",
-      target: "circle-assignments",
-      title: "Split the 30 Paras",
-      description:
-        "Claim an available Para. As you mark ayat as read in your assignment, the Circle can see your progress.",
-    },
-    {
-      tab: "home",
-      target: "home-milestones",
-      title: "Share your milestones",
-      description:
-        "A share card opens when you reach a goal. Reopen any earned card in Wird Milestones to share or download it.",
-    },
-  ],
-  home: [
-    {
-      tab: "home",
       target: "home-streak",
-      title: "Keep your streak alive",
+      title: "See your reading streak",
       description:
         "Your reading streak grows each day you complete your Wird. Open it to see the full streak and daily rhythm.",
     },
     {
-      tab: "home",
+      target: "home-share",
+      title: "Share your streak",
+      description:
+        "Open Share Studio to preview a card with your progress and the name you chose.",
+    },
+    {
       target: "home-milestones",
       title: "Wird Milestones",
       description:
-        "Earn and share milestone cards as you read. Tap any milestone to view or download its card.",
+        "Find your earned cards here. You can reopen one to share it or download it as a PNG.",
     },
     {
-      tab: "home",
       target: "home-calendar",
       title: "Hijri calendar",
       description:
@@ -94,35 +56,37 @@ const TOURS: Record<TourName, Step[]> = {
   ],
   read: [
     {
-      tab: "read",
       target: "reader-layout",
       title: "Mushaf or Study mode",
       description:
         "Switch between the clean Mushaf view and Study view with translations and word details.",
     },
     {
-      tab: "read",
       target: "reader-browse",
       title: "Find a passage",
       description:
         "Browse by Surah, Para, Ruku, or page and jump straight to any passage.",
     },
     {
-      tab: "read",
       target: "reader-progress",
       title: "Track today’s Wird",
       description:
         "Watch your daily goal progress fill up as you mark ayat read.",
     },
     {
-      tab: "read",
       target: "reader-companion",
       title: "Ask the Quran Companion",
       description:
         "Ask about the passage you’re reading or switch to Across the Quran for a broader topic.",
     },
     {
-      tab: "read",
+      target: "reader-audio",
+      fallbackTarget: "reader-layout",
+      title: "Listen and explore an ayah",
+      description:
+        "Use the recitation controls to listen and the info button for Surah context. Open an ayah’s options to share it or ask about it.",
+    },
+    {
       target: "reader-mark",
       fallbackTarget: "reader-progress",
       title: "Mark ayat read",
@@ -132,45 +96,52 @@ const TOURS: Record<TourName, Step[]> = {
   ],
   squad: [
     {
-      tab: "squad",
       target: "circle-progress",
       title: "Circle progress",
       description:
-        "See how much of the Khatam your Circle has completed together.",
+        "See how far your Circle has come toward its shared reading goal.",
     },
     {
-      tab: "squad",
+      target: "circle-members",
+      title: "See each member’s progress",
+      description:
+        "Compare each member’s reading. In Khatam mode you can see who claimed or completed each Para.",
+    },
+    {
       target: "circle-assignments",
       title: "Para assignments",
       description:
         "Claim a Para and read it together. Completed Paras count toward the Khatam.",
     },
     {
-      tab: "squad",
       target: "circle-invite",
       fallbackTarget: "circle-progress",
       title: "Invite others",
       description:
         "Copy the Circle code or invite link so friends and family can join.",
     },
+    {
+      target: "circle-settings",
+      fallbackTarget: "circle-progress",
+      title: "Manage your Circle",
+      description:
+        "Circle settings lets members leave and hosts remove members or delete the Circle. Use Share on the Circle card to share your group’s progress.",
+    },
   ],
   "circle-create": [
     {
-      tab: "squad",
       target: "circle-create-name",
       title: "Name your Circle",
       description:
         "Give your Circle a name. This appears on the Circle progress card and invite.",
     },
     {
-      tab: "squad",
       target: "circle-create-mode",
       title: "Choose a goal mode",
       description:
         "Pick a full 30-Para Khatam or a shared daily goal for all members.",
     },
     {
-      tab: "squad",
       target: "circle-create-submit",
       title: "Create the Circle",
       description:
@@ -179,21 +150,17 @@ const TOURS: Record<TourName, Step[]> = {
   ],
   "circle-join": [
     {
-      tab: "squad",
       target: "circle-join-code",
       title: "Enter the join code",
-      description:
-        "Paste the code shared by the Circle host, like NOOR24.",
+      description: "Paste the code shared by the Circle host, like NOOR24.",
     },
     {
-      tab: "squad",
       target: "circle-join-name",
       title: "Set your display name",
       description:
         "This name is shown to other Circle members alongside your reading totals.",
     },
     {
-      tab: "squad",
       target: "circle-join-submit",
       title: "Join the Circle",
       description:
@@ -202,28 +169,67 @@ const TOURS: Record<TourName, Step[]> = {
   ],
 };
 
+const EMPTY_CIRCLE_GUIDE: Step[] = [
+  {
+    target: "circle-open-create",
+    title: "Create a Circle",
+    description:
+      "Start a 30-Para Khatam or set a shared daily reading goal. Your Circle will get a code you can share.",
+  },
+  {
+    target: "circle-open-join",
+    title: "Join a Circle",
+    description:
+      "Enter a code and the name you want members to see alongside your progress.",
+  },
+];
+
+const SHARED_CIRCLE_GUIDE = TOURS.squad.map((step) =>
+  step.target === "circle-assignments"
+    ? {
+        target: "circle-shared-goal",
+        title: "Read toward a shared goal",
+        description:
+          "Everyone works toward the same daily target. Marks in the reader update your Circle’s progress.",
+      }
+    : step,
+);
+
+const GUIDE_NAME: Record<TourName, string> = {
+  home: "Home guide",
+  read: "Read guide",
+  squad: "Circle guide",
+  "circle-create": "Create Circle guide",
+  "circle-join": "Join Circle guide",
+};
+
 function Walkthrough({ tour }: { tour: TourName }) {
-  const {
-    setActiveTab,
-    closeTour,
-    goal,
-    setGoal,
-    profileName,
-    setProfileName,
-  } = useAppState();
-  const steps = TOURS[tour];
+  const { closeTour, demoSquad, goal, setGoal, profileName, setProfileName } =
+    useAppState();
+  const steps =
+    tour !== "squad"
+      ? TOURS[tour]
+      : !demoSquad
+        ? EMPTY_CIRCLE_GUIDE
+        : demoSquad.goalMode === "shared"
+          ? SHARED_CIRCLE_GUIDE
+          : TOURS.squad;
   const [index, setIndex] = useState(0);
   const [name, setName] = useState(profileName);
   const [draftGoal, setDraftGoal] = useState(goal);
   const [spotlight, setSpotlight] = useState<DOMRect | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  const returnFocus = useRef(
+    document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null,
+  );
   const step = steps[index];
-  const setup = tour === "onboarding" && index === 0;
+  const setup = tour === "home" && index === 0;
   const last = index === steps.length - 1;
 
   useEffect(() => {
     setSpotlight(null);
-    if (step.tab) setActiveTab(step.tab);
     if (!step.target) return;
     let frame = 0;
     let anchor: HTMLElement | null = null;
@@ -262,16 +268,19 @@ function Walkthrough({ tour }: { tour: TourName }) {
     }
     const observer = new MutationObserver(schedule);
     observer.observe(document.body, { childList: true, subtree: true });
-    window.addEventListener("scroll", schedule, { passive: true });
+    document.addEventListener("scroll", schedule, {
+      passive: true,
+      capture: true,
+    });
     window.addEventListener("resize", schedule);
     schedule();
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
-      window.removeEventListener("scroll", schedule);
+      document.removeEventListener("scroll", schedule, true);
       window.removeEventListener("resize", schedule);
     };
-  }, [setActiveTab, step]);
+  }, [step]);
 
   function advance(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -283,8 +292,6 @@ function Walkthrough({ tour }: { tour: TourName }) {
       setIndex(index + 1);
       return;
     }
-    setActiveTab("read");
-    window.scrollTo({ top: 0, behavior: "instant" });
     closeTour();
   }
 
@@ -318,10 +325,29 @@ function Walkthrough({ tour }: { tour: TourName }) {
             event.preventDefault();
             title.current?.focus();
           }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const formField =
+              tour === "circle-create"
+                ? "circle-create-name"
+                : tour === "circle-join"
+                  ? "circle-join-code"
+                  : undefined;
+            const target = formField
+              ? document.querySelector<HTMLElement>(
+                  `[data-tour-target="${formField}"]`,
+                )
+              : returnFocus.current?.isConnected
+                ? returnFocus.current
+                : document.querySelector<HTMLElement>(
+                    '[data-testid="button-screen-guide"]',
+                  );
+            target?.focus({ preventScroll: true });
+          }}
           onPointerDownOutside={(event) => event.preventDefault()}
           className={cn(
             "fixed inset-x-4 z-[51] mx-auto max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-2xl border border-primary/20 bg-card p-4 text-card-foreground shadow-2xl outline-none sm:p-5",
-            setup
+            setup || !spotlight
               ? "top-1/2 max-w-md -translate-y-1/2"
               : spotlight && spotlight.bottom > window.innerHeight * 0.58
                 ? "top-[max(1rem,env(safe-area-inset-top))] max-w-sm"
@@ -330,7 +356,7 @@ function Walkthrough({ tour }: { tour: TourName }) {
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-primary">
-              Judge Demo · {index + 1} of {steps.length}
+              {GUIDE_NAME[tour]} · {index + 1} of {steps.length}
             </span>
             <Dialog.Close className="-mr-2 min-h-11 rounded-lg px-2 text-sm font-medium text-muted-foreground hover:text-foreground">
               Skip tour
@@ -399,11 +425,7 @@ function Walkthrough({ tour }: { tour: TourName }) {
               >
                 {setup ? "Save and continue" : last ? "Done" : "Next"}
                 {last ? (
-                  tour === "onboarding" ? (
-                    <BookOpen className="size-4" aria-hidden="true" />
-                  ) : (
-                    <Check className="size-4" aria-hidden="true" />
-                  )
+                  <Check className="size-4" aria-hidden="true" />
                 ) : (
                   <ArrowRight className="size-4" aria-hidden="true" />
                 )}
@@ -418,5 +440,5 @@ function Walkthrough({ tour }: { tour: TourName }) {
 
 export function JudgeTour() {
   const { demo, tour } = useAppState();
-  return demo && tour ? <Walkthrough tour={tour} /> : null;
+  return demo && tour ? <Walkthrough key={tour} tour={tour} /> : null;
 }

@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
   type Dispatch,
@@ -26,10 +27,7 @@ import {
 export type Theme = "light" | "dark";
 export type NavTab = "home" | "read" | "squad";
 export type TourName =
-  | "onboarding"
-  | "home"
-  | "read"
-  | "squad"
+  | NavTab
   | "circle-create"
   | "circle-join";
 
@@ -195,21 +193,6 @@ function markTourSeen(name: TourName) {
   } catch {}
 }
 
-function clearDemoTourSeen() {
-  try {
-    for (const name of [
-      "onboarding",
-      "home",
-      "read",
-      "squad",
-      "circle-create",
-      "circle-join",
-    ] as const) {
-      localStorage.removeItem(`${TOUR_SEEN_PREFIX}${name}`);
-    }
-  } catch {}
-}
-
 interface AppState {
   profileName: string;
   setProfileName: (name: string) => void;
@@ -219,7 +202,7 @@ interface AppState {
   toggleDemo: () => void;
   startJudgeDemo: () => void;
   tour: TourName | null;
-  startTour: (name: TourName) => void;
+  startTour: (name: TourName, force?: boolean) => void;
   closeTour: () => void;
   activeTab: NavTab;
   setActiveTab: (tab: NavTab) => void;
@@ -301,9 +284,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       localStorage.setItem("wc-profile-name", nextName);
     } catch {}
   };
-  const [tour, setTour] = useState<TourName | null>(() =>
-    demo && !tourSeen("onboarding") ? "onboarding" : null,
-  );
+  const [tour, setTour] = useState<TourName | null>(null);
+  const guidesOpened = useRef(new Set<TourName>());
   const [activeTab, setTab] = useState<NavTab>(tabFromUrl);
   const setActiveTab = useCallback((tab: NavTab) => {
     if (tab !== tabFromUrl()) {
@@ -555,18 +537,18 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, [theme]);
 
   const startTour = useCallback(
-    (name: TourName) => {
-      if (!demo) return;
+    (name: TourName, replay = false) => {
+      if (!demo || tour) return;
+      if (!replay && (guidesOpened.current.has(name) || tourSeen(name))) return;
+      guidesOpened.current.add(name);
+      markTourSeen(name);
       setTour(name);
     },
-    [demo],
+    [demo, tour],
   );
 
   const closeTour = useCallback(() => {
-    setTour((current) => {
-      if (current) markTourSeen(current);
-      return null;
-    });
+    setTour(null);
   }, []);
 
   function startJudgeDemo() {
@@ -580,8 +562,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setDemoWirdLog({});
     setDemoPaused(false);
     setGoalSheetOpen(false);
-    clearDemoTourSeen();
-    setTour("onboarding");
+    // Form hints belong to the demo session. Screen guides are remembered across sessions.
+    for (const name of ["circle-create", "circle-join"] as const) {
+      guidesOpened.current.delete(name);
+      try { localStorage.removeItem(`${TOUR_SEEN_PREFIX}${name}`); } catch {}
+    }
+    closeTour();
+    setActiveTab("home");
     setDemo(true);
   }
 

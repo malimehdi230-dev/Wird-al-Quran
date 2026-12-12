@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from "react";
 import {
   BookOpen,
   Calendar,
+  Compass,
   Home as HomeIcon,
   Moon,
   SlidersHorizontal,
@@ -13,7 +14,6 @@ import { HomeScreen } from "@/components/home-screen";
 import { GoalSheet } from "@/components/goal-sheet";
 import { HijriCalendarSheet } from "@/components/hijri-calendar-sheet";
 import { MilestoneCenter } from "@/components/milestone-center";
-import { JudgeTour } from "@/components/judge-tour";
 import { cn } from "@/lib/utils";
 
 const ReadScreen = lazy(() =>
@@ -24,6 +24,11 @@ const ReadScreen = lazy(() =>
 const SquadScreen = lazy(() =>
   import("@/components/squad-screen").then((module) => ({
     default: module.SquadScreen,
+  })),
+);
+const JudgeTour = lazy(() =>
+  import("@/components/judge-tour").then((module) => ({
+    default: module.JudgeTour,
   })),
 );
 const NAV_ITEMS: Array<{
@@ -37,6 +42,38 @@ const NAV_ITEMS: Array<{
   { id: "squad", label: "Circle", screenTitle: "Circle", icon: Users },
 ];
 
+function FirstVisitGuide() {
+  const {
+    activeTab,
+    demo,
+    tour,
+    startTour,
+    goalSheetOpen,
+    calendarSheetOpen,
+    milestonesVaultOpen,
+  } = useAppState();
+  useEffect(() => {
+    if (
+      demo &&
+      !tour &&
+      !goalSheetOpen &&
+      !calendarSheetOpen &&
+      !milestonesVaultOpen
+    ) {
+      startTour(activeTab);
+    }
+  }, [
+    activeTab,
+    calendarSheetOpen,
+    demo,
+    goalSheetOpen,
+    milestonesVaultOpen,
+    startTour,
+    tour,
+  ]);
+  return null;
+}
+
 export default function Home() {
   const {
     theme,
@@ -46,6 +83,8 @@ export default function Home() {
     activeTab,
     setActiveTab,
     startTour,
+    tour,
+    closeTour,
     hijriDate,
     hijriShortDate,
     setGoalSheetOpen,
@@ -55,6 +94,19 @@ export default function Home() {
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, [activeTab]);
+
+  useEffect(() => {
+    if (
+      tour &&
+      tour !== activeTab &&
+      !(
+        activeTab === "squad" &&
+        (tour === "circle-create" || tour === "circle-join")
+      )
+    ) {
+      closeTour();
+    }
+  }, [activeTab, closeTour, tour]);
 
   const currentNav = NAV_ITEMS.find((n) => n.id === activeTab) ?? NAV_ITEMS[0];
 
@@ -87,10 +139,7 @@ export default function Home() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => {
-                    setActiveTab(item.id);
-                    if (demo) startTour(item.id === "squad" ? "squad" : item.id);
-                  }}
+                  onClick={() => setActiveTab(item.id)}
                   data-testid={`nav-desktop-${item.id}`}
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
@@ -203,6 +252,19 @@ export default function Home() {
               </button>
             )}
 
+            {demo && (
+              <button
+                type="button"
+                onClick={() => startTour(activeTab, true)}
+                aria-label={`Open ${currentNav.label} guide`}
+                data-testid="button-screen-guide"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-2.5 text-xs font-semibold text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <Compass className="size-4" aria-hidden="true" />
+                Guide
+              </button>
+            )}
+
             {/* Quick Judge Demo Pill on Mobile so judges can test in 1 tap */}
             <button
               type="button"
@@ -255,6 +317,7 @@ export default function Home() {
               {activeTab === "home" && <HomeScreen />}
               {activeTab === "read" && <ReadScreen />}
               {activeTab === "squad" && <SquadScreen />}
+              <FirstVisitGuide />
             </div>
           </Suspense>
         </main>
@@ -273,10 +336,7 @@ export default function Home() {
             <button
               key={item.id}
               type="button"
-              onClick={() => {
-                setActiveTab(item.id);
-                if (demo) startTour(item.id === "squad" ? "squad" : item.id);
-              }}
+              onClick={() => setActiveTab(item.id)}
               data-testid={`nav-mobile-${item.id}`}
               aria-current={isActive ? "page" : undefined}
               className={cn(
@@ -306,7 +366,11 @@ export default function Home() {
       <GoalSheet />
       <HijriCalendarSheet />
       <MilestoneCenter />
-      <JudgeTour />
+      {demo && tour && tour !== "circle-create" && tour !== "circle-join" && (
+        <Suspense fallback={null}>
+          <JudgeTour />
+        </Suspense>
+      )}
     </div>
   );
 }

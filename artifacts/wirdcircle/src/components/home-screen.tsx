@@ -105,6 +105,7 @@ export function HomeScreen() {
         )}
         <div
           className="mt-3 flex items-center justify-between gap-2 text-sm"
+          data-tour-target="home-progress"
           aria-live="polite"
         >
           <span>{goalProgressText(goal, goalCount)}</span>
@@ -137,6 +138,7 @@ export function HomeScreen() {
           <button
             type="button"
             onClick={() => setShareOpen(true)}
+            data-tour-target="home-share"
             className="inline-flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-xl border border-cover-ink/45 bg-white/8 px-2 text-center text-sm font-bold hover:bg-white/15 sm:px-3"
           >
             <Share2 className="size-4 shrink-0" aria-hidden="true" />

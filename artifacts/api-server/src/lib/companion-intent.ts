@@ -84,7 +84,7 @@ export function parseCompanionRequest(body: unknown): CompanionRequest | null {
 }
 
 const QUESTION_WORDS =
-  /^(?:(?:please )?(?:what|which|where|when|why|who|how|can|does|do|is|explain|show|tell|find|give|translate|meaning|summari[sz]e|verses|ayats?|help|i want|i d like|in the quran)\b)/;
+  /^(?:(?:please )?(?:what|which|where|when|why|who|how|can|does|do|is|explain|show|tell|find|give|translate|meaning|summari[sz]e|verses|ayats?|help|i want|i d like|in the quran|in which|which surahs?|what are|give me|tell me|list|reference|refrence|stories?|story)\b)/;
 const PASSAGE_SUBJECT =
   "(?:this|the current|my current) (?:ayah|verse|passage|surah|ruku|para|page)";
 const THIS_PASSAGE = new RegExp(

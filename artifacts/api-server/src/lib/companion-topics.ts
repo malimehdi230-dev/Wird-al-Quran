@@ -262,6 +262,19 @@ export const companionTopics: readonly Topic[] = [
     verses: ["20:11", "20:24", "20:25", "20:28"],
   },
   {
+    id: "ibrahim",
+    terms: [
+      "ibrahim",
+      "abraham",
+      "prophet ibrahim",
+      "story of ibrahim",
+      "stories of ibrahim",
+    ],
+    summary:
+      "The Quran recounts Ibrahim’s search for truth, his challenge to idol worship, and how Allah protected him from the fire. It also describes his prayer for a righteous son and his role in raising the foundations of the Kaaba with Ismail.",
+    verses: ["6:74", "21:51", "21:69", "37:99", "2:127"],
+  },
+  {
     id: "yusuf",
     terms: ["yusuf", "joseph", "story of yusuf", "story of joseph"],
     summary:

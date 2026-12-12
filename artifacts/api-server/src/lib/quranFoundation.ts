@@ -2,19 +2,25 @@ import { logger } from "./logger";
 
 type QfEnvironment = "production" | "prelive";
 
-const ENV_URLS: Record<QfEnvironment, { auth: string; api: string }> = {
+const ENV_URLS: Record<
+  QfEnvironment,
+  { auth: string; api: string; search: string }
+> = {
   production: {
     auth: "https://oauth2.quran.foundation/oauth2/token",
     api: "https://apis.quran.foundation/content/api/v4",
+    search: "https://apis.quran.foundation/search/v1",
   },
   prelive: {
     auth: "https://prelive-oauth2.quran.foundation/oauth2/token",
     api: "https://apis-prelive.quran.foundation/content/api/v4",
+    search: "https://apis-prelive.quran.foundation/search/v1",
   },
 };
 
 const GRANULAR_SCOPES =
   "content.quran.read content.translations.read content.audio.read content.metadata.read";
+const SEARCH_SCOPE = "search";
 const LEGACY_SCOPE = "content";
 
 const VERSE_AUDIO_CDN = "https://verses.quran.foundation/";
@@ -197,6 +203,56 @@ async function fetchAccessToken(forceRefresh = false): Promise<TokenCache> {
     return await inFlightTokenPromise;
   } finally {
     inFlightTokenPromise = null;
+  }
+}
+
+let cachedSearchToken: TokenCache | null = null;
+let inFlightSearchTokenPromise: Promise<TokenCache | null> | null = null;
+
+async function fetchSearchAccessToken(): Promise<TokenCache | null> {
+  const now = Date.now();
+  if (cachedSearchToken && now < cachedSearchToken.expiresAt)
+    return cachedSearchToken;
+  if (inFlightSearchTokenPromise) return inFlightSearchTokenPromise;
+
+  const { clientId, clientSecret } = getCredentials();
+  const configuredEnv = process.env["QF_ENV"]?.trim().toLowerCase();
+  const candidateEnvs: QfEnvironment[] =
+    configuredEnv === "prelive"
+      ? ["prelive"]
+      : configuredEnv === "production"
+        ? ["production"]
+        : ["production", "prelive"];
+
+  inFlightSearchTokenPromise = (async () => {
+    for (const env of candidateEnvs) {
+      const attempt = await requestTokenForEnv(
+        env,
+        clientId,
+        clientSecret,
+        SEARCH_SCOPE,
+      );
+      if (attempt.ok && attempt.accessToken) {
+        const expiresInSeconds =
+          typeof attempt.expiresIn === "number" && attempt.expiresIn > 0
+            ? attempt.expiresIn
+            : 3600;
+        const token: TokenCache = {
+          accessToken: attempt.accessToken,
+          expiresAt: Date.now() + Math.max(expiresInSeconds - 60, 10) * 1000,
+          env,
+        };
+        cachedSearchToken = token;
+        return token;
+      }
+    }
+    return null;
+  })();
+
+  try {
+    return await inFlightSearchTokenPromise;
+  } finally {
+    inFlightSearchTokenPromise = null;
   }
 }
 
@@ -647,6 +703,35 @@ export interface QuranCompanionTafsir {
   text: string;
   source: string;
   verseKey: string;
+}
+
+export async function searchQuranVerses(query: string): Promise<string[]> {
+  const { clientId } = getCredentials();
+  const token = await fetchSearchAccessToken();
+  if (!token) return [];
+  const url = new URL(`${ENV_URLS[token.env].search}/search`);
+  url.searchParams.set("mode", "advanced");
+  url.searchParams.set("query", query);
+  url.searchParams.set("size", "5");
+  url.searchParams.set("get_text", "0");
+
+  const response = await fetch(url, {
+    method: "GET",
+    signal: AbortSignal.timeout(8_000),
+    headers: {
+      "x-auth-token": token.accessToken,
+      "x-client-id": clientId,
+      Accept: "application/json",
+    },
+  });
+
+  if (!response.ok) return [];
+  const data = (await response.json()) as {
+    result?: { verses?: { key?: string | number }[] };
+  };
+  return (data.result?.verses ?? [])
+    .map((verse) => verse.key)
+    .filter((key): key is string => typeof key === "string");
 }
 
 export async function getQuranCompanionVerse(verseKey: string, includeTafsir = false) {

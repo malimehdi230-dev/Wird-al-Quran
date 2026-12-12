@@ -93,7 +93,7 @@ const THIS_PASSAGE = new RegExp(
 const REF_REQUEST =
   /^(?:(?:please )?(?:(?:explain|translate|show(?: me)?|give me|read)(?: the (?:meaning|translation) of)?|what (?:does|is)(?: the (?:meaning|translation) of)?|what about|meaning of|translation of) )?(?:(?:ayah|verse) )?(\d{1,3}(?::\d{1,3})?)(?: mean| say)?$/;
 const STOP_WORDS = new Set(
-  "a about all and any are as at aya ayah ayahs be bring by can could current did do does explain find for from get give god had has have he here how i in into is it its let like me meaning means need of on one only or our page para passage please quran recite relate ruku said say says see should show some speaks surah tell than that the their them there these they this to translation us verse verses was were what when whenever where which who why will with word words would you your".split(
+  "a about all and any are as at aya ayah ayahs ayat ayats be bring by can could current did do does explain find for from get give god had has have he here how i in into is it its let like me meaning means need of on one only or our page para passage please quran recite reference refrence refrnce references refrences relate ruku said say says see should show some speaks story stories surah surahs tell than that the their them there these they this to translation us verse verses was were what when whenever where which who why will with word words would you your".split(
     " ",
   ),
 );

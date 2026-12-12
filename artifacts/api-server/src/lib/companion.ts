@@ -14,6 +14,7 @@ import {
   getQuranCompanionPassagePage,
   getQuranCompanionVerse,
   QuranApiError,
+  searchQuranVerses,
   type NormalizedVerse,
   type QuranCompanionTafsir,
 } from "./quranFoundation";
@@ -230,12 +231,34 @@ export async function answerCompanion(
   }
   if (!searchScope || (intent.searchPrayerTopics && !intent.surahName)) {
     const topic = await chooseCompanionTopic(intent.candidates);
-    if (!topic) return redirect;
-    const verses = await Promise.all(
-      topic.verses.map((key) => getVerse(key).catch(() => null)),
-    );
-    const citations = verses.filter((verse) => verse !== null).map(cite);
-    return { kind: "answer", text: topic.summary, citations };
+    if (topic) {
+      const verses = await Promise.all(
+        topic.verses.map((key) => getVerse(key).catch(() => null)),
+      );
+      const citations = verses.filter((verse) => verse !== null).map(cite);
+      return { kind: "answer", text: topic.summary, citations };
+    }
+    if (!isSalah && intent.terms.length) {
+      const keys = await searchQuranVerses(intent.terms.join(" ")).catch(
+        () => [] as string[],
+      );
+      const verses = await Promise.all(
+        keys.slice(0, 3).map((key) => getVerse(key).catch(() => null)),
+      );
+      const found = verses.filter(
+        (verse) => verse !== null,
+      ) as NormalizedVerse[];
+      if (found.length) {
+        const first = found[0];
+        return {
+          kind: "answer",
+          text: first.translation,
+          source: first.translationName,
+          citations: found.map(cite),
+        };
+      }
+    }
+    return redirect;
   }
 
   const focusedVerse = searchScope.focus

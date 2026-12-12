@@ -16,8 +16,10 @@ type QuranFact =
   | "shortest"
   | "introduction"
   | "language"
-  | "recipient";
-type SurahFact = "overview" | "ayah-count" | "name" | "revelation" | "number";
+  | "recipient"
+  | "heart";
+type SurahFact =
+  "overview" | "ayah-count" | "name" | "revelation" | "number" | "tafseer";
 export type KnowledgeQuestion =
   | { kind: "quran-fact"; fact: QuranFact }
   | { kind: "surah-fact"; fact: SurahFact; name?: string; chapterId?: number };
@@ -29,11 +31,14 @@ const THIS_SURAH = /\b(?:this|current|selected) (?:surah|sura|surat|chapter)\b/;
 const THIS_PASSAGE = /\b(?:this|current|selected) passage\b/;
 const AYAH_COUNT = /\b(?:ayahs?|ayat|ayats|aayaat|verses?)\b/;
 const OVERVIEW =
-  /\b(?:about|summary|overview|main (?:message|theme)|themes?|purpose|story|lessons?|learn from|teach(?:es)? us|tell(?:s)? us|explain|summari[sz]e)\b/;
+  /\b(?:about|summary|overview|detail|details|main (?:message|theme)|themes?|purpose|story|lessons?|learn from|teach(?:es)? us|tell(?:s)? us|explain|summari[sz]e)\b/;
 const NAME_END =
-  /\b(?:is about|is|was|were|has|have|had|about|mean|means|say|says|tell|tells|teach|teaches|talk|talks|speak|speaks|reveal(?:ed)?|in the quran|in quran|in simple|please|comes)\b/;
+  /\b(?:is about|is|was|were|has|have|had|about|mean|means|say|says|tell|tells|teach|teaches|talk|talks|speak|speaks|reveal(?:ed)?|in the quran|in quran|in simple|please|comes|detail|details)\b/;
 const MEANING_OF =
   /\b(?:what(?:'s| is) the meaning of|meaning of|what does the name of)\s+(?:surah|sura|surat|chapter)\s+(.+)$/;
+const TAFSEER =
+  /\b(?:tafseer of|tafsir of|tafseer|tafsir)\s+(?:surah|sura|surat|chapter\s+)?(.+)$/i;
+const HEART_OF_QURAN = /\bheart of (?:the )?(?:quran|qur an|koran)\b/;
 
 export function wordsOnly(value: string) {
   return value
@@ -98,6 +103,19 @@ export function detectKnowledgeQuestion(
       kind: "surah-fact",
       fact: "name",
       name: meaningOf,
+    };
+  }
+
+  if (HEART_OF_QURAN.test(plain)) {
+    return { kind: "quran-fact", fact: "heart" };
+  }
+
+  const tafseerOf = plain.match(TAFSEER)?.[1]?.trim();
+  if (tafseerOf) {
+    return {
+      kind: "surah-fact",
+      fact: "tafseer",
+      name: tafseerOf,
     };
   }
 
@@ -231,6 +249,58 @@ function chapterNameKeys(value: string) {
   return [compact, base];
 }
 
+function levenshtein(a: string, b: string) {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 0; i < a.length; i += 1) {
+    const current = [i + 1];
+    for (let j = 0; j < b.length; j += 1) {
+      current[j + 1] = Math.min(
+        current[j] + 1,
+        previous[j + 1] + 1,
+        previous[j] + (a[i] === b[j] ? 0 : 1),
+      );
+    }
+    previous = current;
+  }
+  return previous[b.length];
+}
+
+function fuzzyChapter(
+  chapters: NormalizedChapterSummary[],
+  asked: string,
+): NormalizedChapterSummary | undefined {
+  if (/^\d{1,3}$/.test(asked)) return undefined;
+  const askedKeys = chapterNameKeys(asked);
+  let best: NormalizedChapterSummary | undefined;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const chapter of chapters) {
+    const names = [
+      chapter.nameSimple,
+      chapter.nameComplex,
+      chapter.nameArabic,
+      chapter.translatedName,
+      ...(SURAH_ALIASES[chapter.id] ?? []),
+    ].filter(Boolean);
+    for (const name of names) {
+      for (const candidate of chapterNameKeys(name)) {
+        const length = Math.min(candidate.length, 8);
+        const threshold = length <= 4 ? 1 : length <= 7 ? 2 : 3;
+        for (const key of askedKeys) {
+          const distance = levenshtein(candidate, key);
+          if (distance <= threshold && distance < bestDistance) {
+            best = chapter;
+            bestDistance = distance;
+          }
+        }
+      }
+    }
+  }
+  return best;
+}
+
 function findChapter(chapters: NormalizedChapterSummary[], asked: string) {
   if (/^\d{1,3}$/.test(asked))
     return chapters.find(({ id }) => id === Number(asked));
@@ -246,7 +316,9 @@ function findChapter(chapters: NormalizedChapterSummary[], asked: string) {
       .filter(Boolean)
       .some((name) => chapterNameKeys(name).some((key) => keys.includes(key))),
   );
-  return matches.length === 1 ? matches[0] : undefined;
+  if (matches.length === 1) return matches[0];
+  if (matches.length > 1) return undefined;
+  return fuzzyChapter(chapters, asked);
 }
 
 export async function getNamedCompanionSurah(name: string) {
@@ -279,6 +351,10 @@ export async function answerKnowledge(
         text: "The Quran is Islam’s sacred scripture. Muslims believe it is the word of Allah, revealed in Arabic to Prophet Muhammad. Its central themes include worshipping Allah alone, living justly and compassionately, and being accountable for our actions.",
       };
     }
+    if (question.fact === "heart")
+      return {
+        text: "Surah Ya-Sin (chapter 36) is commonly called the heart of the Quran.",
+      };
     const { chapters } = await getChapters();
     if (question.fact === "first" || question.fact === "last") {
       const chosen = chapters.find(
@@ -343,7 +419,8 @@ export async function answerKnowledge(
             clarify: `I couldn’t verify the revelation classification for ${name}.`,
           };
     }
-    case "overview": {
+    case "overview":
+    case "tafseer": {
       const known = SHORT_OVERVIEWS[chapter.id];
       if (known) return { text: known };
       const overview = await getQuranCompanionSurahInfo(chapter.id).catch(

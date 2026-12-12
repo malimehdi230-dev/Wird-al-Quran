@@ -20,7 +20,7 @@ try {
 
 ## 2. Deploy the API
 
-In Vercel, import the repository and set the **Root Directory** to `artifacts/api-server`. The checked-in configuration selects Express, which loads `src/app.ts`. Keep **Include source files outside of the Root Directory** enabled for the workspace libraries. Leave the install and build commands at their defaults.
+In Vercel, import the repository and set the **Root Directory** to `artifacts/api-server`. The checked-in configuration selects Express, which loads the compiled app through `app.mjs`. Keep **Include source files outside of the Root Directory** enabled for the workspace libraries. Leave the install and build commands at their defaults.
 
 Set these variables in the API project’s **Production** environment.
 
@@ -39,7 +39,7 @@ Open `/api/healthz` on the API’s production domain and check that it returns `
 
 Import the repository in a second project with **Root Directory** set to `artifacts/wirdcircle`. Keep **Include source files outside of the Root Directory** enabled. The checked-in Vercel config sets the Vite build and output directory.
 
-Add `WIRD_API_ORIGIN` to the website’s **Production** environment. Use the API’s stable production origin, for example `https://wird-al-quran-api.vercel.app`. Use that same value for the website’s Preview environment if preview builds should connect to the production API. For isolated previews, use a preview API backed by a separate database.
+The API rewrite in `artifacts/wirdcircle/vercel.json` uses `https://wird-al-quran-api.vercel.app`. Update the rewrite destination if you deploy a separate copy of the API.
 
 ## 4. Verify the judge link
 

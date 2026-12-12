@@ -20,6 +20,7 @@ const ENV_URLS: Record<
 
 const GRANULAR_SCOPES =
   "content.quran.read content.translations.read content.audio.read content.metadata.read";
+const TAFSIR_SCOPE = "content.tafsirs.read";
 const SEARCH_SCOPE = "search";
 const LEGACY_SCOPE = "content";
 
@@ -128,14 +129,18 @@ async function acquireTokenForEnv(
     env,
     clientId,
     clientSecret,
-    GRANULAR_SCOPES,
+    `${GRANULAR_SCOPES} ${TAFSIR_SCOPE}`,
   );
   if (granularAttempt.ok) {
     return granularAttempt;
   }
 
   if (granularAttempt.errorCode === "invalid_scope") {
-    return requestTokenForEnv(env, clientId, clientSecret, LEGACY_SCOPE);
+    const legacyAttempt = await requestTokenForEnv(env, clientId, clientSecret, LEGACY_SCOPE);
+    if (legacyAttempt.errorCode === "invalid_scope") {
+      return requestTokenForEnv(env, clientId, clientSecret, GRANULAR_SCOPES);
+    }
+    return legacyAttempt;
   }
 
   return granularAttempt;

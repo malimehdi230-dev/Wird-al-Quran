@@ -152,9 +152,13 @@ async function loadVerses(keys: string[], withTafsir: boolean) {
 }
 
 async function commentaryFor(verse: SourcedVerse) {
+  if (verse.tafsir) return verse.tafsir;
+  const commentary = await getQuranCompanionTafsir(verse.verseKey).catch(
+    () => undefined,
+  );
   return (
-    verse.tafsir ??
-    getQuranCompanionTafsir(verse.verseKey).catch(() => undefined)
+    commentary ??
+    (await getVerse(verse.verseKey, true).catch(() => null))?.tafsir
   );
 }
 
@@ -398,7 +402,7 @@ export async function answerCompanion(
     searchScope?.mode === "surah"
       ? keys.filter((key) => key.startsWith(searchScope.number + ":"))
       : keys;
-  const retrieved = (await loadVerses(scopedKeys.slice(0, 6), false)).filter(
+  const retrieved = (await loadVerses(scopedKeys.slice(0, 8), false)).filter(
     (verse) => withinScope(verse, searchScope),
   );
   const minimumOverlap = !intent.anchored && terms.length > 1 ? 3 : 1;

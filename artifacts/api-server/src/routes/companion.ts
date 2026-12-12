@@ -43,7 +43,7 @@ router.post(
       return;
     }
     try {
-      const limit = await takeCompanionRequest(req);
+      const limit = await takeCompanionRequest(req, input.demo);
       if (limit) {
         res.setHeader("Retry-After", String(limit.seconds));
         const error =

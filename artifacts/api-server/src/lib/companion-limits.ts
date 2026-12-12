@@ -90,7 +90,7 @@ async function takeLimits(limits: Limit[]) {
   }
 }
 
-export async function takeCompanionRequest(req: Request) {
+export async function takeCompanionRequest(req: Request, demo = false) {
   const secret = process.env.COMPANION_RATE_SECRET || process.env.DATABASE_URL;
   if (!secret) throw new Error("Companion rate limit secret missing.");
   const client = createHmac("sha256", secret)
@@ -98,7 +98,7 @@ export async function takeCompanionRequest(req: Request) {
     .digest("hex");
   const blocked = await takeLimits([
     { bucket: `client-minute:${client}`, window: MINUTE, maximum: 8 },
-    { bucket: `client-day:${client}`, window: DAY, maximum: 45 },
+    ...(demo ? [] : [{ bucket: `client-day:${client}`, window: DAY, maximum: 45 }]),
     { bucket: "app-minute", window: MINUTE, maximum: 60 },
     { bucket: "app-day", window: DAY, maximum: 900 },
   ]);

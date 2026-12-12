@@ -245,6 +245,7 @@ export function QuranCompanion({
         body: JSON.stringify({
           question: input,
           context: context ?? undefined,
+          demo: demoVerses ? true : undefined,
           scope: questionScope && {
             mode: questionScope.mode,
             number: questionScope.number,

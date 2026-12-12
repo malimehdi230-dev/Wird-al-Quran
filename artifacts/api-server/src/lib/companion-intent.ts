@@ -16,6 +16,7 @@ interface CompanionRequest {
   question: string;
   scope: CompanionScope | null;
   context?: CompanionScope;
+  demo?: boolean;
 }
 
 export const maxCompanionQuestion = 360;
@@ -48,7 +49,8 @@ export function parseCompanionRequest(body: unknown): CompanionRequest | null {
         key !== "question" &&
         key !== "scope" &&
         key !== "context" &&
-        key !== "experience",
+        key !== "experience" &&
+        key !== "demo",
     )
   )
     return null;
@@ -62,6 +64,7 @@ export function parseCompanionRequest(body: unknown): CompanionRequest | null {
   if (question.length < 2 || question.length > maxCompanionQuestion)
     return null;
   if (body.experience !== undefined && body.experience !== "read") return null;
+  if (body.demo !== undefined && typeof body.demo !== "boolean") return null;
   const scope = body.scope === null ? null : readScope(body.scope);
   const context =
     body.context === undefined ? undefined : readScope(body.context);
@@ -70,7 +73,7 @@ export function parseCompanionRequest(body: unknown): CompanionRequest | null {
     (body.context !== undefined && context === undefined)
   )
     return null;
-  return { question, scope, context };
+  return { question, scope, context, demo: body.demo === true };
 }
 
 function readScope(value: unknown): CompanionScope | undefined {

@@ -546,7 +546,7 @@ export function ReadScreen() {
             </button>
           </div>
         </div>
-        <div className="grid gap-2 min-[380px]:grid-cols-[2fr_3fr]">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             aria-haspopup="dialog"
@@ -556,26 +556,23 @@ export function ReadScreen() {
               setContextOpen(true);
             }}
             data-tour-target="reader-context"
-            className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-border bg-background px-3 text-left text-sm font-semibold text-primary hover:border-primary/45 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-1.5 text-xs font-semibold text-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 sm:px-2"
           >
-            <span className="inline-flex items-center gap-2">
-              <Info className="size-4 shrink-0" aria-hidden="true" />
-              Surah context
-            </span>
-            <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
+            <Info className="size-3.5 shrink-0" aria-hidden="true" />
+            Surah context
           </button>
           <button
             type="button"
             aria-haspopup="dialog"
             onClick={() => askAbout()}
             data-tour-target="reader-companion"
-            className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 text-left text-sm font-semibold text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-ring"
+            className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-2.5 text-left text-xs font-semibold text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-ring sm:px-3 sm:text-sm"
           >
             <span className="inline-flex items-center gap-2">
               <MessageCircle className="size-4 shrink-0" aria-hidden="true" />
               Ask about this passage
             </span>
-            <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
+            <ChevronRight className="hidden size-4 shrink-0 min-[380px]:block" aria-hidden="true" />
           </button>
         </div>
         <div data-tour-target="reader-progress" aria-live="polite">

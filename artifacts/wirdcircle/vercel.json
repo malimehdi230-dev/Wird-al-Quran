@@ -8,5 +8,16 @@
       "source": "/api/:path*",
       "destination": "https://wird-al-quran-api.vercel.app/api/:path*"
     }
+  ],
+  "headers": [
+    {
+      "source": "/qul/v4-20260106/:path*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    }
   ]
 }

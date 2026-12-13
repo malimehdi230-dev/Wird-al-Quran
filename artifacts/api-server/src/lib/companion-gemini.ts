@@ -2,6 +2,7 @@ import { pauseGeminiRequests, takeGeminiRequest } from "./companion-limits";
 type Source = {
   verseKey: string;
   translation: string;
+  alternate?: string;
 };
 
 interface GeminiError {
@@ -65,9 +66,10 @@ export async function rankCompanionSources(
           {
             text: JSON.stringify({
               terms: terms.slice(0, 8),
-              sources: options.map(({ translation }, index) => ({
+              sources: options.map(({ translation, alternate }, index) => ({
                 id: String(index + 1),
                 translation: translation.slice(0, 380),
+                ...(alternate && alternate !== translation ? { alternateTranslation: alternate.slice(0, 280) } : {}),
               })),
             }),
           },

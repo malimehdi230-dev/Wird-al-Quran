@@ -1,3 +1,5 @@
+import surahThemes from "./data/qul-surah-themes";
+import { summarizeBundledSurahTheme } from "./quranFoundation";
 import type { CompanionScope } from "./companion-intent";
 import {
   getQuranChapters,
@@ -417,8 +419,12 @@ export async function answerKnowledge(
       const overview = await getQuranCompanionSurahInfo(chapter.id).catch(
         () => null,
       );
+      const bundled = (surahThemes as Record<string, string>)[String(chapter.id)];
+      const theme = bundled && summarizeBundledSurahTheme(bundled);
       return overview
         ? { text: overview.text, source: overview.source, subject }
+        : theme
+          ? { text: theme, source: "QUL Surah information", subject }
         : {
             text: `${name} is chapter ${chapter.id}, with ${chapter.versesCount} ayat. Its name means “${chapter.translatedName}.” A chapter overview is unavailable right now.`,
             subject,

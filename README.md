@@ -55,12 +55,14 @@ Create a Circle for family, friends, or a study group, then share its invite lin
 | Feature | What you can do |
 | --- | --- |
 | **Browse and resume** | Search and jump by Surah, Para, Ruku, or page. Return to the passage and ayah you were reading. |
-| **Mushaf and Study views** | Switch between a page-style Arabic view and a study view with translation and word details. Adjust text size for comfortable reading. |
+| **Mushaf and Study views** | Switch between a page-style Arabic view with QPC V4 Tajweed and Surah calligraphy, and a study view with translation and word details. Adjust text size for comfortable reading. |
 | **Recitation and context** | Listen to available audio, open Surah background, and use the ayah menu to share an ayah card or ask about it. |
 | **Reading progress** | Mark through an ayah or mark the displayed passage. The app applies it to your personal goal and any relevant Circle assignment. |
-| **Quran Companion** | Ask about the open passage or search across the Quran. Simple questions get direct answers. Tafsir requests can show named Ibn Kathir commentary, and referenced ayahs open in the reader. |
+| **Quran Companion** | Ask about the open passage or search across the Quran. Simple questions get direct answers. Tafsir requests can show Ibn Kathir commentary in English or Arabic. The Companion keeps related ayahs clickable when they share a commentary entry. |
 
 Wird uses Quran Foundation’s **Content API** for Arabic text, translations, tafsir, and recitations. Its live Companion uses Quran Foundation **Search** for broader questions and can use Gemini to rank retrieved sources. The app verifies the cited ayahs against the Quran content it fetched. [Quran Foundation API documentation](https://api-docs.quran.foundation/)
+
+Wird uses the [Quranic Universal Library](https://qul.tarteel.ai/) for the V4 Tajweed page fonts, Surah headings, and Ibn Kathir commentary. The Mushaf loads its fonts as the corresponding pages approach the viewport and displays Quran Foundation's Arabic text while they load. Companion searches Quran Foundation and a server-side index of the bundled Hafs script, Saheeh International translation, and English transliteration. It can compare translations or show translator footnotes and transliteration for a named ayah. Ibn Kathir commentary and QUL Surah information provide additional context, and verse references are verified with Quran Foundation.
 
 ## Try the Judge Demo
 
@@ -97,6 +99,10 @@ WIRD_DEV_API_ORIGIN=http://127.0.0.1:8080 pnpm --filter @workspace/wirdcircle de
 ```
 
 Open [the local app](http://localhost:3000). The [deployment guide](DEPLOYMENT.md) covers the Neon schema, the two Vercel projects, and production reminders.
+
+### Refresh the QUL assets
+
+The production builds use the generated page assets and commentary indexes. To refresh them, put the licensed exports in root folders `qul-bundle` and `qul-bundlev4`. Install `fonttools` and `brotli` with Python, then run `python scripts/import-qul.py`. The import checks every ayah marker and each page font's glyph coverage. Change the versioned asset URL when publishing revised page files so browsers can pick up the new version.
 
 ## Feedback
 

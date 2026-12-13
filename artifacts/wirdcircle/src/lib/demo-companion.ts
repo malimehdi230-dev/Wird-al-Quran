@@ -16,7 +16,13 @@ export type CompanionCitation = Pick<
   QuranVerse,
   "verseKey" | "chapterId" | "textUthmani" | "translation" | "translationName"
 >;
-export type TafsirExcerpt = { text: string; source: string; verseKey: string };
+export type TafsirExcerpt = {
+  text: string;
+  source: string;
+  verseKey: string;
+  lang?: "en" | "ar";
+  sourceUrl?: string;
+};
 
 export interface CompanionReply {
   kind: "answer" | "redirect" | "clarify";

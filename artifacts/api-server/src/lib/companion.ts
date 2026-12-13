@@ -1,5 +1,7 @@
+import { getBundledTafsir, searchBundledTafsir, tafsirLanguage, type TafsirLanguage } from "./qul-companion";
+import { bundledVerse, searchBundledVerses } from "./qul-verse-search";
 import { rankCompanionSources } from "./companion-gemini";
-import { companionIntent, type CompanionScope } from "./companion-intent";
+import { companionIntent, questionTerms, type CompanionScope } from "./companion-intent";
 import {
   answerKnowledge,
   getCompanionChapter,
@@ -142,36 +144,32 @@ const RELATED_TERMS: Record<string, readonly string[]> = {
   gratitude: ["grateful", "thankful", "thanks"],
 };
 
-type SourcedVerse = NormalizedVerse & { tafsir?: QuranCompanionTafsir };
-
-async function loadVerses(keys: string[], withTafsir: boolean) {
+async function loadVerses(keys: string[]) {
   const verses = await Promise.all(
-    keys.map((key) => getVerse(key, withTafsir).catch(() => null)),
+    keys.map((key) => getVerse(key).catch(() => null)),
   );
   return verses.filter((verse) => verse !== null);
 }
 
-async function commentaryFor(verse: SourcedVerse) {
-  if (verse.tafsir) return verse.tafsir;
-  const commentary = await getQuranCompanionTafsir(verse.verseKey).catch(
-    () => undefined,
-  );
-  return (
-    commentary ??
-    (await getVerse(verse.verseKey, true).catch(() => null))?.tafsir
-  );
+async function commentaryFor(verse: NormalizedVerse, language: TafsirLanguage, terms: readonly string[] = []) {
+  const relevant = terms.length ? terms : questionTerms(language === "ar" ? verse.textUthmani : verse.translation ?? "");
+  const bundled = await getBundledTafsir(verse.verseKey, language, relevant);
+  if (bundled || language === "ar") return bundled;
+  const commentary = await getQuranCompanionTafsir(verse.verseKey).catch(() => undefined);
+  return commentary ?? (await getVerse(verse.verseKey, true).catch(() => null))?.tafsir;
 }
 
-async function collectCommentary(verses: SourcedVerse[]) {
-  const entries = await Promise.all(verses.map(commentaryFor));
+async function collectCommentary(verses: NormalizedVerse[], language: TafsirLanguage, terms: readonly string[] = []) {
+  const entries = await Promise.all(verses.map((verse) => commentaryFor(verse, language, terms)));
   const seen = new Set<string>();
   return entries.filter((entry): entry is QuranCompanionTafsir => {
-    if (!entry || seen.has(entry.text)) return false;
-    seen.add(entry.text);
+    if (!entry) return false;
+    const key = entry.groupKey ?? entry.text;
+    if (seen.has(key)) return false;
+    seen.add(key);
     return true;
   });
 }
-
 function sampleIndices(count: number) {
   return [
     ...new Set([
@@ -186,6 +184,7 @@ function sampleIndices(count: number) {
 async function passageCommentary(
   target: CompanionScope,
   readerScope: CompanionScope | null,
+  language: TafsirLanguage,
 ): Promise<Reply> {
   const chapter =
     target.mode === "surah"
@@ -203,10 +202,10 @@ async function passageCommentary(
       : await getPassage(target).then((verses) =>
           sampleIndices(verses.length).map((index) => verses[index].verseKey),
         );
-  const verses = (await loadVerses(keys, true)).filter(
+  const verses = (await loadVerses(keys)).filter(
     (verse) => withinScope(verse, target) && withinScope(verse, readerScope),
   );
-  const commentary = await collectCommentary(verses);
+  const commentary = await collectCommentary(verses, language);
   if (!commentary.length) {
     return verses.length === 1
       ? {
@@ -221,11 +220,7 @@ async function passageCommentary(
       ? `Ibn Kathir’s tafsir for ayah ${target.focus}.`
       : `Read Ibn Kathir’s tafsir for selected ayat from ${label}. Ask about a specific ayah for a closer reading.`,
     ...(target.focus ? { tafsir: commentary[0] } : { commentary }),
-    citations: verses
-      .filter(({ verseKey }) =>
-        commentary.some((entry) => entry.verseKey === verseKey),
-      )
-      .map(cite),
+    citations: verses.map(cite),
     subject: target,
   };
 }
@@ -258,6 +253,7 @@ export async function answerCompanion(
   context?: CompanionScope,
 ): Promise<Reply> {
   const intent = companionIntent(question, scope, context);
+  const language = tafsirLanguage(question);
   if (intent.kind === "redirect") return REDIRECT;
   if (intent.kind === "clarify") {
     return clarify(
@@ -279,10 +275,43 @@ export async function answerCompanion(
   if (intent.kind === "topic-answer") {
     return { kind: "answer", text: intent.topic.summary, citations: [] };
   }
+  if (intent.kind === "resource-reference") {
+    return clarify("Which ayah would you like to look up? Try a reference like 1:6.");
+  }
+  if (intent.kind === "verse-resource") {
+    const verse = await getVerse(intent.key);
+    if (!verse) return clarify("I couldn’t find that ayah. Check the Surah and ayah number.");
+    if (!withinScope(verse, scope)) {
+      return clarify("That ayah is outside this passage. Switch to Across the Quran to look it up.");
+    }
+    const entry = await bundledVerse(verse.verseKey);
+    if (!entry) return clarify("I couldn’t find that resource for this ayah.");
+    const [, english, transliteration, ...notes] = entry;
+    const reply = verseReply(verse);
+    if (intent.resource === "transliteration") return {
+      ...reply, text: transliteration, source: "English transliteration · QUL",
+    };
+    if (intent.resource === "footnotes") return {
+      ...reply, text: notes.length ? notes.slice(0, 3).join("\n\n") : "Saheeh International has no translator notes for this ayah.",
+      source: "Saheeh International · Translator notes",
+    };
+    if (intent.resource === "comparison" && verse.translation) {
+      if (wordsOnly(verse.translation) === wordsOnly(english)) return {
+        ...reply, text: english, source: "Saheeh International · QUL",
+      };
+      return {
+        ...reply,
+        text: (verse.translationName || "Quran Foundation translation") + "\n" + verse.translation +
+          "\n\nSaheeh International\n" + english,
+        source: "English translations · " + verse.verseKey,
+      };
+    }
+    return { ...reply, text: english, source: "Saheeh International · QUL" };
+  }
   if (intent.kind === "verse") {
     const keys = [intent.key, ...intent.additional];
     const verses = (
-      await Promise.all(keys.map((key) => getVerse(key, intent.explain)))
+      await Promise.all(keys.map((key) => getVerse(key)))
     ).filter((verse) => verse !== null);
     if (verses.length !== keys.length) {
       return clarify(
@@ -297,7 +326,7 @@ export async function answerCompanion(
     if (verses.length === 1) {
       const verse = verses[0];
       if (!intent.explain) return verseReply(verse);
-      const tafsir = await commentaryFor(verse);
+      const tafsir = await commentaryFor(verse, language);
       return {
         ...verseReply(verse, tafsir),
         text: tafsir
@@ -306,7 +335,7 @@ export async function answerCompanion(
         source: undefined,
       };
     }
-    const commentary = intent.explain ? await collectCommentary(verses) : [];
+    const commentary = intent.explain ? await collectCommentary(verses, language) : [];
     return {
       kind: "answer",
       text: commentary.length
@@ -337,10 +366,10 @@ export async function answerCompanion(
         "Switch to Across the Quran to read tafsir outside the current passage.",
       );
     }
-    return passageCommentary(target, scope);
+    return passageCommentary(target, scope, language);
   }
   if (intent.kind === "passage" && scope) {
-    if (intent.explain) return passageCommentary(scope, scope);
+    if (intent.explain) return passageCommentary(scope, scope, language);
     if (scope.focus) {
       const verse = await getVerse(scope.focus);
       return verse && withinScope(verse, scope)
@@ -365,6 +394,15 @@ export async function answerCompanion(
   if (intent.kind !== "search") return REDIRECT;
 
   let searchScope = intent.context ?? scope;
+  if (intent.topicalTafsir) {
+    const named = await getNamedCompanionSurah(intent.topicalTafsir).catch(() => undefined);
+    if (named) {
+      if (scope && (scope.mode !== "surah" || scope.number !== named.id || scope.focus)) {
+        return clarify("Switch to Across the Quran to look up a different Surah.");
+      }
+      return passageCommentary({ mode: "surah", number: named.id }, scope, language);
+    }
+  }
   if (intent.surahName) {
     const chapter = await getNamedCompanionSurah(intent.surahName);
     if (!chapter)
@@ -384,10 +422,15 @@ export async function answerCompanion(
     candidates.slice(0, 2).flatMap(({ topic }) => topic.verses),
   );
   let searchUnavailable = false;
-  const searchKeys =
+  const allowsLocal = intent.anchored || searchScope || candidates.length > 0;
+  const localMinimum = terms.length > 1 ? Math.max(2, Math.ceil(terms.length / 2)) : 1;
+  const localQuery = allowsLocal && !searchScope?.focus && (!searchScope || searchScope.mode === "surah")
+    ? searchBundledVerses(terms, searchScope ? (key) => key.startsWith(searchScope.number + ":") : undefined, localMinimum)
+    : Promise.resolve([]);
+  const providerQuery =
     searchScope?.focus || !terms.length
       ? []
-      : await (async () => {
+      : (async () => {
           const keys = await searchQuranVerses(terms.slice(0, 8).join(" "));
           if (keys.length || terms.length < 3) return keys;
           return searchQuranVerses(terms.slice(-2).join(" "));
@@ -395,14 +438,16 @@ export async function answerCompanion(
           searchUnavailable = true;
           return [];
         });
+  const [searchKeys, localHits] = await Promise.all([providerQuery, localQuery]);
+  const localScores = new Map(localHits.map(({ verseKey, score }) => [verseKey, score]));
   const keys = searchScope?.focus
     ? [searchScope.focus]
-    : [...new Set([...searchKeys, ...known])];
+    : [...new Set([...known, ...searchKeys.slice(0, 6), ...localHits.slice(0, 5).map(({ verseKey }) => verseKey)])];
   const scopedKeys =
     searchScope?.mode === "surah"
       ? keys.filter((key) => key.startsWith(searchScope.number + ":"))
       : keys;
-  const retrieved = (await loadVerses(scopedKeys.slice(0, 8), false)).filter(
+  const retrieved = (await loadVerses(scopedKeys.slice(0, 12))).filter(
     (verse) => withinScope(verse, searchScope),
   );
   const minimumOverlap = !intent.anchored && terms.length > 1 ? 3 : 1;
@@ -412,21 +457,34 @@ export async function answerCompanion(
         verse,
         overlap: relevance(verse, terms),
         known: known.has(verse.verseKey),
+        local: localScores.get(verse.verseKey) ?? 0,
       }))
       .filter(
-        ({ overlap, known }) =>
+        ({ overlap, known, local }) =>
+          local > 0 ||
           overlap >= minimumOverlap ||
           (known && (intent.anchored || overlap > 0)),
       )
       .sort(
-        (a, b) => b.overlap - a.overlap || Number(b.known) - Number(a.known),
+        (a, b) => b.overlap - a.overlap || Number(b.known) - Number(a.known) || b.local - a.local,
       )
       .slice(0, 4)
       .map(({ verse }) => verse);
 
   let ranked = rank(retrieved);
   if (!ranked.length && searchScope && !searchScope.focus) {
-    ranked = rank(await getPassage(searchScope));
+    const passage = await getPassage(searchScope);
+    const allowed = new Set(passage.map(({ verseKey }) => verseKey));
+    const matches = await searchBundledVerses(terms, (key) => allowed.has(key), localMinimum);
+    for (const match of matches) localScores.set(match.verseKey, match.score);
+    ranked = rank(passage);
+  }
+  let fromTafsir = false;
+  if (!ranked.length && explain && (intent.anchored || searchScope) && !searchScope?.focus) {
+    const allowed = searchScope ? (await getPassage(searchScope)).map(({ verseKey }) => verseKey) : undefined;
+    const matches = await searchBundledTafsir(terms, language, allowed);
+    ranked = (await loadVerses(matches)).filter((verse) => withinScope(verse, searchScope));
+    fromTafsir = ranked.length > 0;
   }
   if (!ranked.length) {
     if (searchScope) return clarify(NO_MATCH);
@@ -443,13 +501,16 @@ export async function answerCompanion(
   }
 
   const reRanked =
-    explain || terms.length > 1
-      ? await rankCompanionSources(terms, ranked)
+    !fromTafsir && (explain || terms.length > 1)
+      ? await rankCompanionSources(terms, await Promise.all(ranked.map(async (verse) => ({
+          ...verse,
+          alternate: (await bundledVerse(verse.verseKey))?.[1],
+        }))))
       : null;
   const chosen = reRanked?.length
     ? reRanked.map((key) => ranked.find((verse) => verse.verseKey === key)!)
     : ranked.slice(0, 3);
-  const commentary = explain ? await collectCommentary(chosen) : [];
+  const commentary = explain ? await collectCommentary(chosen, language, terms) : [];
   const primary = chosen[0];
   const catalogAnswer = candidates.find(
     ({ topic, matches }) =>
@@ -460,16 +521,17 @@ export async function answerCompanion(
         chosen.some((verse) => verse.verseKey === key),
       ),
   )?.topic.summary;
-  if (chosen.length === 1 && !commentary.length && !catalogAnswer)
+  if (language === "en" && chosen.length === 1 && !commentary.length && !catalogAnswer)
     return verseReply(primary);
 
   return {
     kind: "answer",
     text:
       catalogAnswer ??
-      (commentary.length
-        ? "These ayat speak to your question. Read them alongside Ibn Kathir’s commentary below."
-        : "I found these ayat related to your question. Open the references to read them in context."),
+      (language === "ar" ? primary.textUthmani : primary.translation || primary.textUthmani),
+    source: catalogAnswer ? undefined : (language === "ar" || !primary.translation
+      ? "Quran Foundation · " + primary.verseKey
+      : primary.translationName + " · " + primary.verseKey),
     citations: chosen.map(cite),
     commentary,
     subject: searchScope ?? focusedSubject(primary),

@@ -555,3 +555,19 @@
 .paper-skel::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, hsl(var(--card) / 0.6), transparent); animation: paper-shimmer 1.6s ease-out infinite; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .rise { animation: rise 300ms ease-out both; }
+
+.qpc-v4-glyph {
+  user-select: none;
+  font-weight: normal;
+}
+
+.dark .qpc-v4-glyph {
+  font-palette: var(--qpc-night-palette);
+}
+
+.surah-calligraphy {
+  font: 400 0.92em / 1.2 WirdSurahV4;
+  font-feature-settings: "liga" 1;
+  white-space: nowrap;
+  user-select: none;
+}

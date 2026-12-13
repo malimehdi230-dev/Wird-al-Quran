@@ -31,7 +31,7 @@ interface Exchange {
 const MAX_QUESTION = 360;
 let demoLookupPausedUntil = 0;
 const STARTERS = {
-  focused: ["Show tafsir of this ayah", "Show me the translation of this ayah"],
+  focused: ["Show tafsir of this ayah", "Show me the translation of this ayah", "How do I pronounce this ayah?"],
   passage: ["What is this passage about?", "Show tafsir of this passage"],
   all: [
     "What does the Quran say about patience?",
@@ -127,17 +127,18 @@ function Commentary({ entries }: { entries: TafsirExcerpt[] }) {
           </summary>
           <p
             dir="auto"
+            lang={entry.lang}
             className="whitespace-pre-line break-words border-t border-primary/10 px-3 py-3 leading-relaxed"
           >
             {entry.text}
           </p>
           <a
-            href={`https://quran.com/${encodeURIComponent(entry.verseKey)}/tafsirs/en-tafisr-ibn-kathir`}
+            href={entry.sourceUrl ?? `https://quran.com/${encodeURIComponent(entry.verseKey)}/tafsirs/en-tafisr-ibn-kathir`}
             target="_blank"
             rel="noreferrer"
             className="ml-3 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
           >
-            Read full tafsir{" "}
+            {entry.sourceUrl ? "Open tafsir source" : "Read full tafsir"}{" "}
             <ArrowRight className="size-3.5" aria-hidden="true" />
           </a>
         </details>
@@ -433,7 +434,7 @@ export function QuranCompanion({
             <div className="mr-auto w-fit max-w-[96%] rounded-2xl rounded-bl-md border border-border bg-card px-3.5 py-3 text-sm leading-relaxed">
               {exchange.reply ? (
                 <>
-                  <p dir="auto">{exchange.reply.text}</p>
+                  <p dir="auto" className="whitespace-pre-line">{exchange.reply.text}</p>
                   {exchange.reply.source && (
                     <p className="mt-1 text-xs text-muted-foreground">
                       {exchange.reply.source}

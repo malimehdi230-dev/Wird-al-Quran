@@ -708,6 +708,9 @@ export interface QuranCompanionTafsir {
   text: string;
   source: string;
   verseKey: string;
+  groupKey?: string;
+  lang?: "en" | "ar";
+  sourceUrl?: string;
 }
 
 export async function searchQuranVerses(query: string): Promise<string[]> {
@@ -950,6 +953,10 @@ function getQuranChapterInfo(chapterId: number) {
   return qfFetch<{
     chapter_info?: { short_text?: string; text?: string; source?: string } | null;
   }>(`/chapters/${chapterId}/info?language=en`);
+}
+
+export function summarizeBundledSurahTheme(text: string) {
+  return summarizeToTwoSentences(text, 420);
 }
 
 export async function getQuranCompanionSurahInfo(chapterId: number) {

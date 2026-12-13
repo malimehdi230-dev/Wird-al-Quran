@@ -35,7 +35,7 @@ const TAFSIR = /\btaf(?:sir|seer|ser)\b|تفسير/u;
 const COMMENTATOR =
   /\b(?:by |according to |from )?ibn (?:al )?(?:kathir|khatir|katheer)\b/g;
 const FOLLOW_UP =
-  /^(?:its (?:tafseer|tafsir|meaning)|the (?:tafsir|tafseer)|explain it|what does it mean|tell me more|go into more detail|more detail|in more detail)(?: please)?$/;
+  /^(?:its (?:tafseer|tafsir|meaning)|the (?:tafsir|tafseer)|explain it|what does it mean|what does that mean|explain that|tell me more|go into more detail|more detail|in more detail)(?: please)?$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -111,7 +111,7 @@ const THIS_PASSAGE = new RegExp(
 const REF_REQUEST =
   /^(?:(?:please )?(?:(?:explain|translate|show(?: me)?|give me|read)(?: the (?:meaning|translation) of)?|what (?:does|is)(?: the (?:meaning|translation) of)?|what about|meaning of|translation of) )?(?:(?:ayah|verse) )?(\d{1,3}(?::\d{1,3})?)(?: mean| say)?$/;
 const STOP_WORDS = new Set(
-  "a about all and any are as at aya ayah ayahs ayat ayats be bring by can could current describe described describes detail details did discuss discusses do does example explain find for from get give god had has have he here how i in into is it its let like list me meaning means mention mentioned mentions need of on one only or our page para passage please quran recite reference refrence refrnce references refrences relate ruku said say says see should show some speak speaks story stories surah surahs tafsir tafseer talk talks tell than that the their them there these they this to translation us verse verses was were what when whenever where which who why will with word words would you your".split(
+  "a about all and any are as at aya ayah ayahs ayat ayats been being be bring by can could current describe described describes detail details did discuss discusses do does example explain find for from get give god had has have he here how i in into is it its let like list me meaning means mention mentioned mentions need of on one only or our page para passage please quran recite reference refrence refrnce references refrences relate ruku said regarding related knowledge say says see should show some speak speaks story stories surah surahs tafsir tafseer talk talks tell than that the their them there these they this to translation us verse verses was were what when whenever where which who why will with word words would you your \u0645\u0627\u0630\u0627 \u064a\u0642\u0648\u0644 \u0627\u0644\u0642\u0631\u0627\u0646 \u0643\u064a\u0641 \u0647\u0630\u0627 \u0647\u0630\u0647 \u0627\u0644\u0627\u064a\u0629 \u0641\u0633\u0631 \u062a\u0641\u0633\u064a\u0631 \u0641\u064a \u0639\u0646 \u0645\u0646 \u0627\u0644\u0649 \u0627\u064a\u0646 \u0647\u0644 \u0627\u064a \u0643\u0644\u0645\u0629 \u0671\u0644\u0642\u0631\u0627\u0646".split(
     " ",
   ),
 );
@@ -123,7 +123,7 @@ export function questionTerms(question: string) {
         .split(" ")
         .filter(
           (term) =>
-            term.length >= 3 && !STOP_WORDS.has(term) && !/^\d+$/.test(term),
+            (term.length >= 3 || /\p{Script=Arabic}{2}/u.test(term)) && !STOP_WORDS.has(term) && !/^\d+$/.test(term),
         ),
     ),
   ].slice(0, 18);
@@ -134,6 +134,7 @@ export function companionIntent(
   scope: CompanionScope | null,
   context?: CompanionScope,
 ) {
+  question = question.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (digit) => String(digit.charCodeAt(0) & 15));
   const plain = wordsOnly(question);
   if (INSTRUCTION.test(plain) || UNRELATED.test(plain))
     return { kind: "redirect" } as const;
@@ -153,6 +154,27 @@ export function companionIntent(
   const namedAyah = plain.match(
     /\b(?:surah|chapter) (\d{1,3}) (?:ayah|verse) (\d{1,3})\b/,
   );
+  const contextFits = context && (!scope || (context.mode === scope.mode &&
+    context.number === scope.number && (!scope.focus || context.focus === scope.focus)));
+  const current = contextFits ? context : scope;
+  const supplement = /\b(?:transliterat(?:e|ion)|how (?:do|can) i pronounce)\b/.test(plain)
+    ? "transliteration"
+    : /\b(?:footnotes?|translator notes?)\b/.test(plain)
+      ? "footnotes"
+      : /\b(?:compare (?:the )?(?:english )?translations?|translation comparison)\b/.test(plain)
+        ? "comparison"
+        : /\b(?:saheeh|sahih) international\b/.test(plain) ? "saheeh" : null;
+  if (supplement) {
+    const shortReference = plain.match(/\b(?:verse|ayah) (\d{1,3})\b/)?.[1];
+    const key = references[0] ?? (namedAyah ? namedAyah[1] + ":" + namedAyah[2] :
+      shortReference && current?.mode === "surah" ? current.number + ":" + shortReference : current?.focus);
+    return key && VERSE_KEY.test(key)
+      ? { kind: "verse-resource", key, resource: supplement } as const
+      : { kind: "resource-reference" } as const;
+  }
+  const tafsirSubject = plain.match(/\btaf(?:sir|seer|ser) about (.+)$/)?.[1];
+  const topicalTafsir = tafsirSubject && !/^(?:this|it|the current|current|surah|sura|chapter)\b/.test(tafsirSubject)
+    ? tafsirSubject : undefined;
   const reference =
     referenceForm.match(REF_REQUEST)?.[1] ??
     (namedAyah ? `${namedAyah[1]}:${namedAyah[2]}` : references[0]) ??
@@ -185,14 +207,7 @@ export function companionIntent(
   ) {
     return { kind: "tafsir-definition" } as const;
   }
-  const contextFits =
-    context &&
-    (!scope ||
-      (context.mode === scope.mode &&
-        context.number === scope.number &&
-        (!scope.focus || context.focus === scope.focus)));
-  const current = contextFits ? context : scope;
-  if (wantsTafsir || FOLLOW_UP.test(plain)) {
+  if ((wantsTafsir || FOLLOW_UP.test(plain)) && !topicalTafsir) {
     const label = plain.replace(COMMENTATOR, "").trim();
     const before = label.split(TAFSIR)[0].trim();
     const after = (label.split(TAFSIR)[1] ?? "")
@@ -201,7 +216,7 @@ export function companionIntent(
     const name = (after || before)
       .replace(/^(?:the )?(?:surah|sura|surat|chapter|سورة)\s+/u, "")
       .replace(
-        / (?:please|in detail|in simple (?:language|words)|in english)$/g,
+        / (?:please|in detail|in simple (?:language|words)|in english|in arabic)$/g,
         "",
       )
       .trim();
@@ -240,7 +255,8 @@ export function companionIntent(
     } as const;
   }
   const topic = surahTopic(plain);
-  const padded = " " + (topic?.subject ?? plain) + " ";
+  const searchText = topicalTafsir ?? topic?.subject ?? plain;
+  const padded = " " + searchText + " ";
   const candidates = companionTopics
     .flatMap((topic) => {
       const matches = topic.terms.filter((term) =>
@@ -260,10 +276,10 @@ export function companionIntent(
         : [];
     })
     .sort((a, b) => b.weight - a.weight);
-  const anchored = QURAN_ANCHOR.test(plain);
+  const anchored = Boolean(topicalTafsir) || QURAN_ANCHOR.test(plain);
   if (!QUESTION_WORDS.test(plain) && !anchored && !candidates.length && !scope)
     return { kind: "redirect" } as const;
-  const terms = questionTerms(topic?.subject ?? question);
+  const terms = questionTerms(searchText);
   if (!terms.length && !candidates.length) return { kind: "clarify" } as const;
   if (
     DEFINITIONAL.test(plain) &&
@@ -283,10 +299,11 @@ export function companionIntent(
     kind: "search",
     terms,
     candidates,
+    topicalTafsir,
     surahName: topic?.name,
     context: relative ? current : null,
     anchored,
     explain:
-      explains || /^(?:what does|how|tell me|summari[sz]e)\b/.test(plain),
+      Boolean(topicalTafsir) || explains || /^(?:what does|how|tell me|summari[sz]e)\b/.test(plain),
   } as const;
 }

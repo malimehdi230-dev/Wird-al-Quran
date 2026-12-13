@@ -207,7 +207,7 @@ export default function Home() {
       <div className="flex min-h-[100dvh] flex-1 flex-col md:pl-56">
         {/* ULTRA-SLIM TOP APP BAR (56px = h-14) */}
         <header
-          className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-border bg-background/95 px-4 backdrop-blur-md sm:px-6"
+          className="sticky top-0 z-20 flex h-14 items-center justify-between gap-1 border-b border-border bg-background/95 px-3 backdrop-blur-md sm:px-6"
           data-testid="topbar-app"
         >
           <div className="flex items-center gap-2.5">
@@ -237,7 +237,7 @@ export default function Home() {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {/* Tappable Hijri date on mobile */}
             {activeTab !== "home" && (
               <button
@@ -245,25 +245,23 @@ export default function Home() {
                 onClick={() => setCalendarSheetOpen(true)}
                 data-testid="button-hijri-date-mobile"
                 aria-label="Open Islamic Calendar and Wird Log"
-                className="ease-quiet inline-flex items-center gap-1 rounded-full border border-black/8 bg-card/80 px-2.5 py-1 text-[11px] font-medium text-foreground hover:border-primary/40 dark:border-white/10 sm:hidden"
+                className="ease-quiet inline-flex items-center gap-1 rounded-full border border-black/8 bg-card/80 px-2 py-1 text-[11px] font-medium text-foreground hover:border-primary/40 dark:border-white/10 sm:hidden"
               >
                 <Calendar className="h-3 w-3 text-primary" strokeWidth={1.5} />
                 <span>{hijriShortDate}</span>
               </button>
             )}
 
-            {demo && (
-              <button
-                type="button"
-                onClick={() => startTour(activeTab, true)}
-                aria-label={`Open ${currentNav.label} guide`}
-                data-testid="button-screen-guide"
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-2.5 text-xs font-semibold text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-ring"
-              >
-                <Compass className="size-4" aria-hidden="true" />
-                Guide
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => startTour(activeTab, true)}
+              aria-label={"Open " + currentNav.label + " guide"}
+              data-testid="button-screen-guide"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-2 text-xs font-semibold text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-ring min-[380px]:px-2.5"
+            >
+              <Compass className="hidden size-4 min-[380px]:block" aria-hidden="true" />
+              Guide
+            </button>
 
             {/* Quick Judge Demo Pill on Mobile so judges can test in 1 tap */}
             <button
@@ -366,7 +364,7 @@ export default function Home() {
       <GoalSheet />
       <HijriCalendarSheet />
       <MilestoneCenter />
-      {demo && tour && tour !== "circle-create" && tour !== "circle-join" && (
+      {(tour === "home" || tour === "read") && (
         <Suspense fallback={null}>
           <JudgeTour />
         </Suspense>

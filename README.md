@@ -64,6 +64,8 @@ Wird uses Quran Foundation’s **Content API** for Arabic text, translations, ta
 
 Wird uses the [Quranic Universal Library](https://qul.tarteel.ai/) for the V4 Tajweed page fonts, Surah headings, and Ibn Kathir commentary. The Mushaf loads its fonts as the corresponding pages approach the viewport and displays Quran Foundation's Arabic text while they load. Companion searches Quran Foundation and a server-side index of the bundled Hafs script, Saheeh International translation, and English transliteration. It can compare translations or show translator footnotes and transliteration for a named ayah. Ibn Kathir commentary and QUL Surah information provide additional context, and verse references are verified with Quran Foundation.
 
+Use **Guide** in the top bar to open the walkthrough for Home, Read, or Circle in regular use or Judge Demo.
+
 ## Try the Judge Demo
 
 1. Open [Wird al-Quran](https://wird-al-quran.vercel.app/) and choose **Try Judge Demo** on Home.

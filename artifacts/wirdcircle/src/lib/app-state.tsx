@@ -547,10 +547,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   const startTour = useCallback(
     (name: TourName, replay = false) => {
-      if (!demo || tour) return;
+      if (tour || (!demo && !replay)) return;
       if (!replay && (guidesOpened.current.has(name) || tourSeen(name))) return;
-      guidesOpened.current.add(name);
-      markTourSeen(name);
+      if (demo) {
+        guidesOpened.current.add(name);
+        markTourSeen(name);
+      }
       setTour(name);
     },
     [demo, tour],

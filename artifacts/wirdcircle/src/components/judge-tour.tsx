@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
+import type { SquadDetail } from "@workspace/api-client-react";
 import { GoalPicker } from "@/components/goal-picker";
 import {
   PROFILE_NAME_LIMIT,
@@ -203,17 +204,17 @@ const GUIDE_NAME: Record<TourName, string> = {
   "circle-join": "Join Circle guide",
 };
 
-function Walkthrough({ tour }: { tour: TourName }) {
-  const { closeTour, demoSquad, goal, setGoal, profileName, setProfileName } =
+function Walkthrough({ tour, circleMode }: { tour: TourName; circleMode?: NonNullable<SquadDetail["goalMode"]> }) {
+  const { closeTour, demo, goal, setGoal, profileName, setProfileName } =
     useAppState();
   const steps =
     tour !== "squad"
       ? TOURS[tour]
-      : !demoSquad
+      : !circleMode
         ? EMPTY_CIRCLE_GUIDE
-        : demoSquad.goalMode === "shared"
-          ? SHARED_CIRCLE_GUIDE
-          : TOURS.squad;
+        : circleMode === "khatam"
+          ? TOURS.squad
+          : SHARED_CIRCLE_GUIDE;
   const [index, setIndex] = useState(0);
   const [name, setName] = useState(profileName);
   const [draftGoal, setDraftGoal] = useState(goal);
@@ -371,7 +372,9 @@ function Walkthrough({ tour }: { tour: TourName }) {
               {step.title}
             </Dialog.Title>
             <Dialog.Description className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              {step.description}
+              {setup && !demo
+                ? "Add the name you want on your milestone cards and choose how much Quran to read each day."
+                : step.description}
             </Dialog.Description>
           </div>
           <form onSubmit={advance}>
@@ -401,7 +404,7 @@ function Walkthrough({ tour }: { tour: TourName }) {
                 <GoalPicker value={draftGoal} onChange={setDraftGoal} />
               </div>
             )}
-            {setup && (
+            {setup && demo && (
               <p className="text-xs text-muted-foreground">
                 These settings apply to your demo session.
               </p>
@@ -438,7 +441,7 @@ function Walkthrough({ tour }: { tour: TourName }) {
   );
 }
 
-export function JudgeTour() {
-  const { demo, tour } = useAppState();
-  return demo && tour ? <Walkthrough key={tour} tour={tour} /> : null;
+export function JudgeTour({ circleMode }: { circleMode?: NonNullable<SquadDetail["goalMode"]> }) {
+  const { tour } = useAppState();
+  return tour ? <Walkthrough key={tour + (circleMode ?? "")} tour={tour} circleMode={circleMode} /> : null;
 }

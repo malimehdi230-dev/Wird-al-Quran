@@ -989,6 +989,7 @@ export function SquadScreen() {
         </form>
         {formGuide && tour === formGuide && <JudgeTour />}
       </AppSheet>
+      {tour === "squad" && <JudgeTour circleMode={circle ? circle.goalMode ?? "legacy" : undefined} />}
       <StoryCardModal
         open={shareOpen}
         onClose={() => setShareOpen(false)}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useState } from "react";
 import {
   Check,
   ChevronLeft,
@@ -299,6 +299,7 @@ export function ReadScreen() {
   const [navigatorOpen, setNavigatorOpen] = useState(false);
   const [companion, setCompanion] = useState<CompanionPassage | null>(null);
   const [contextOpen, setContextOpen] = useState(false);
+  const [contextSelection, setContextSelection] = useState<number>();
   const [selectedAyah, setSelectedAyah] = useState<QuranVerse | null>(null);
   const [storyPayload, setStoryPayload] = useState<StoryCardPayload | null>(
     null,
@@ -341,7 +342,16 @@ export function ReadScreen() {
         ? "Surah " + surah.nameSimple
         : "Surah " + activeNumber
       : GOAL_UNITS[readerMode].singular + " " + activeNumber;
-  const contextChapter = verses[0]?.chapterId;
+  const contextChapters = readerMode === "surah"
+    ? [activeNumber]
+    : [...new Set(verses.map(({ chapterId }) => chapterId))];
+  const focusChapter = Number(readerLocation.ayah?.split(":")[0]);
+  const defaultContextChapter = contextChapters.includes(focusChapter)
+    ? focusChapter
+    : contextChapters.at(0);
+  const contextChapter = contextSelection && contextChapters.includes(contextSelection)
+    ? contextSelection
+    : defaultContextChapter;
   const {
     fetchNextPage,
     hasNextPage,
@@ -536,19 +546,38 @@ export function ReadScreen() {
             </button>
           </div>
         </div>
-        <button
-          type="button"
-          aria-haspopup="dialog"
-          onClick={() => askAbout()}
-          data-tour-target="reader-companion"
-          className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 text-left text-sm font-semibold text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-ring"
-        >
-          <span className="inline-flex items-center gap-2">
-            <MessageCircle className="size-4 shrink-0" aria-hidden="true" />
-            Ask about this passage
-          </span>
-          <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
-        </button>
+        <div className="grid gap-2 min-[380px]:grid-cols-[2fr_3fr]">
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            disabled={defaultContextChapter === undefined}
+            onClick={() => {
+              setContextSelection(defaultContextChapter);
+              setContextOpen(true);
+            }}
+            data-tour-target="reader-context"
+            className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-border bg-background px-3 text-left text-sm font-semibold text-primary hover:border-primary/45 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Info className="size-4 shrink-0" aria-hidden="true" />
+              Surah context
+            </span>
+            <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => askAbout()}
+            data-tour-target="reader-companion"
+            className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 text-left text-sm font-semibold text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <span className="inline-flex items-center gap-2">
+              <MessageCircle className="size-4 shrink-0" aria-hidden="true" />
+              Ask about this passage
+            </span>
+            <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
+          </button>
+        </div>
         <div data-tour-target="reader-progress" aria-live="polite">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="font-medium">
@@ -763,34 +792,21 @@ export function ReadScreen() {
               )}
             </div>
           )}
-          {verses.length > 0 && (
+          {hasRecitation && (
             <div
               data-tour-target="reader-audio"
               className={cn(
-                "flex items-center justify-end gap-1.5 pb-1",
+                "rounded-2xl bg-background pb-1",
                 layout === "study" &&
                   "sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 md:bottom-4",
-                hasRecitation && "rounded-2xl bg-background",
               )}
             >
-              {hasRecitation && (
-                <div className="min-w-0 flex-1">
-                  <QariAudioBar
-                    verses={verses}
-                    label={currentLabel}
-                    onPlay={stop}
-                    pauseSignal={playingKey}
-                  />
-                </div>
-              )}
-              <button
-                type="button"
-                aria-label="Surah context"
-                onClick={() => setContextOpen(true)}
-                className="grid size-11 shrink-0 place-items-center rounded-full border border-border bg-card text-primary hover:bg-muted"
-              >
-                <Info className="size-4" />
-              </button>
+              <QariAudioBar
+                verses={verses}
+                label={currentLabel}
+                onPlay={stop}
+                pauseSignal={playingKey}
+              />
             </div>
           )}
         </>
@@ -811,6 +827,25 @@ export function ReadScreen() {
           title="Surah context"
         >
           <div className="overflow-y-auto overscroll-contain p-4">
+            {contextChapters.length > 1 && (
+              <div className="mb-4 space-y-1.5">
+                <label htmlFor="reader-context-surah" className="block text-sm font-medium">
+                  Surah in this passage
+                </label>
+                <select
+                  id="reader-context-surah"
+                  value={contextChapter}
+                  onChange={(event) => setContextSelection(Number(event.target.value))}
+                  className="min-h-11 w-full rounded-xl border border-border bg-background px-3 text-base text-foreground"
+                >
+                  {contextChapters.map((id) => (
+                    <option key={id} value={id}>
+                      {chapterData?.chapters.find((item) => item.id === id)?.nameSimple ?? "Surah " + id}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <SurahContextCard chapterId={contextChapter} />
           </div>
         </AppSheet>

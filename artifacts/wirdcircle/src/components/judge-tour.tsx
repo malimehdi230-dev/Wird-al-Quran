@@ -69,6 +69,12 @@ const TOURS: Record<TourName, Step[]> = {
         "Browse by Surah, Para, Ruku, or page and jump straight to any passage.",
     },
     {
+      target: "reader-context",
+      title: "Open Surah context",
+      description:
+        "Read the Surah’s background and main themes before you begin. If your passage spans more than one Surah, choose one in the context panel.",
+    },
+    {
       target: "reader-progress",
       title: "Track today’s Wird",
       description:
@@ -85,7 +91,7 @@ const TOURS: Record<TourName, Step[]> = {
       fallbackTarget: "reader-layout",
       title: "Listen and explore an ayah",
       description:
-        "Use the recitation controls to listen and the info button for Surah context. Open an ayah’s options to share it or ask about it.",
+        "Use the recitation controls when audio is available. Open an ayah’s options to listen, share it, or ask about it.",
     },
     {
       target: "reader-mark",

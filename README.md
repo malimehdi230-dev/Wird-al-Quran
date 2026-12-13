@@ -56,7 +56,7 @@ Create a Circle for family, friends, or a study group, then share its invite lin
 | --- | --- |
 | **Browse and resume** | Search and jump by Surah, Para, Ruku, or page. Return to the passage and ayah you were reading. |
 | **Mushaf and Study views** | Switch between a page-style Arabic view with QPC V4 Tajweed and Surah calligraphy, and a study view with translation and word details. Adjust text size for comfortable reading. |
-| **Recitation and context** | Listen to available audio, open Surah background, and use the ayah menu to share an ayah card or ask about it. |
+| **Recitation and context** | Open Surah context above the verses to read the background and themes. Listen to available audio and use the ayah menu to share an ayah card or ask about it. |
 | **Reading progress** | Mark through an ayah or mark the displayed passage. The app applies it to your personal goal and any relevant Circle assignment. |
 | **Quran Companion** | Ask about the open passage or search across the Quran. Simple questions get direct answers. Tafsir requests can show Ibn Kathir commentary in English or Arabic. The Companion keeps related ayahs clickable when they share a commentary entry. |
 

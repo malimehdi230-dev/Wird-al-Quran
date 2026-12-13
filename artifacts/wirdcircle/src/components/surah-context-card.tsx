@@ -1,4 +1,5 @@
 import { BookOpen } from "lucide-react";
+import { ErrorState } from "@/components/states";
 import {
   useGetSurahContext,
   getGetSurahContextQueryKey,
@@ -30,7 +31,7 @@ export function SurahContextCard({ chapterId }: SurahContextCardProps) {
   }
 
   if (query.isError || !query.data) {
-    return null;
+    return <ErrorState message="Surah context couldn’t load." onRetry={() => void query.refetch()} />;
   }
 
   const ctx = query.data;
@@ -43,8 +44,8 @@ export function SurahContextCard({ chapterId }: SurahContextCardProps) {
       <div className="flex items-start justify-between gap-4 border-b border-border pb-5">
         <div>
           <p className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.18em] text-accent">
-            <BookOpen className="h-3.5 w-3.5" strokeWidth={1.5} />
-            Surah Context Unlocked · {ctx.revelationPlace}
+            <BookOpen className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+            {ctx.revelationPlace}
           </p>
           <h3 className="font-display mt-2 text-2xl text-foreground">
             {ctx.surahName}: {ctx.keyTheme}
